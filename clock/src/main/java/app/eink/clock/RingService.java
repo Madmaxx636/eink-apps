@@ -38,10 +38,12 @@ public class RingService extends Service {
     private String kind = "alarm";
     private int alarmId;
     private boolean running;
+    private boolean fade;
+    private String label = "";
 
-    static void start(Context c, String kind, int id, String label, String sound, boolean vibrate) {
+    static void start(Context c, String kind, int id, String label, String sound, boolean vibrate, boolean fade) {
         Intent i = new Intent(c, RingService.class).putExtra("kind", kind).putExtra("id", id).putExtra("label", label)
-                .putExtra("sound", sound).putExtra("vibrate", vibrate);
+                .putExtra("sound", sound).putExtra("vibrate", vibrate).putExtra("fade", fade);
         c.startForegroundService(i);
     }
 
@@ -53,18 +55,24 @@ public class RingService extends Service {
         if (ACTION_DISMISS.equals(a)) { finish(false); return START_NOT_STICKY; }
         if (ACTION_SNOOZE.equals(a)) {
             if ("timer".equals(kind)) {   // for a timer, "snooze" adds a minute
-                long end = System.currentTimeMillis() + 60000L;
-                InkPrefs.sp(this).edit().putLong("timerEnd", end).putLong("timerTotal", 60000L).apply();
-                Scheduler.setTimer(this, end);
+                Timers.start(this, label, 60000L);
             } else Scheduler.snooze(this, alarmId, InkPrefs.getInt(this, "snoozeMin", 10));
             finish(false);
             return START_NOT_STICKY;
         }
-        if (running) return START_NOT_STICKY;     // already ringing; a second alarm at the same moment shares the sound
+        if (running) {          // already ringing: the sound is shared, but say what else went off
+            boolean t = "timer".equals(i.getStringExtra("kind"));
+            String name = i.getStringExtra("label") == null ? "" : i.getStringExtra("label");
+            ((NotificationManager) getSystemService(NOTIFICATION_SERVICE)).notify(NOTE_ID + 100 + i.getIntExtra("id", 0) + (t ? 10000 : 0),
+                    new Notification.Builder(this, CHANNEL).setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+                            .setContentTitle((t ? "Timer finished" : "Alarm") + (name.isEmpty() ? "" : ": " + name)).setAutoCancel(true).build());
+            return START_NOT_STICKY;
+        }
         running = true;
         kind = i.getStringExtra("kind") == null ? "alarm" : i.getStringExtra("kind");
         alarmId = i.getIntExtra("id", 0);
-        String label = i.getStringExtra("label") == null ? "" : i.getStringExtra("label");
+        label = i.getStringExtra("label") == null ? "" : i.getStringExtra("label");
+        fade = i.getBooleanExtra("fade", false);
 
         NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         NotificationChannel ch = new NotificationChannel(CHANNEL, "Alarms and timers", NotificationManager.IMPORTANCE_HIGH);
@@ -73,7 +81,7 @@ public class RingService extends Service {
         nm.createNotificationChannel(ch);
 
         boolean timer = kind.equals("timer");
-        String title = timer ? "Timer finished" : (label.isEmpty() ? "Alarm" : label);
+        String title = timer ? (label.isEmpty() ? "Timer finished" : label + " is done") : (label.isEmpty() ? "Alarm" : label);
         String when = DateFormat.getTimeFormat(this).format(new Date());
         Intent ring = new Intent(this, RingActivity.class).putExtra("kind", kind).putExtra("label", label).putExtra("title", title)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_USER_ACTION);
@@ -95,6 +103,7 @@ public class RingService extends Service {
         lock.acquire(limit * 60000L + 5000);
         playSound(i.getStringExtra("sound"));
         if (i.getBooleanExtra("vibrate", true)) vibrate();
+        if (fade) louder(0);
         h.postDelayed(() -> finish(true), limit * 60000L);
         // The full-screen intent only fires on a locked screen; on an unlocked one the heads-up notification is shown.
         return START_NOT_STICKY;
@@ -129,6 +138,14 @@ public class RingService extends Service {
                 player = null;
             }
         }
+    }
+
+    /** Starts quietly and reaches the full alarm volume after about 45 seconds. */
+    private void louder(final int step) {
+        if (player == null || step > 30) return;
+        float v = 0.04f + 0.96f * (step / 30f) * (step / 30f);
+        player.setVolume(v, v);
+        h.postDelayed(() -> louder(step + 1), 1500);
     }
 
     private void vibrate() {

@@ -100,6 +100,8 @@ final class NoteStore {
         txt(c, id).delete(); // an old plain-text copy is now replaced
     }
 
+    static boolean exists(Context c, String id) { return ink(c, id).exists() || txt(c, id).exists(); }
+
     static void delete(Context c, String id) {
         ink(c, id).delete();
         txt(c, id).delete();

@@ -46,7 +46,11 @@ public final class DocxWriter {
         boolean inOl = false;
         int olId = 2;
         boolean firstOl = true;
-        for (Doc.Para p : d.paras) {
+        for (Doc.Para p : d.checksAsText().paras) {
+            if (p.table != null) {
+                table(b, p.table);
+                continue;
+            }
             b.append("<w:p><w:pPr>");
             if (p.heading > 0) b.append("<w:pStyle w:val=\"Heading").append(p.heading).append("\"/>");
             if (p.list != null) {
@@ -71,6 +75,28 @@ public final class DocxWriter {
             b.append("</w:p>");
         }
         return b.toString();
+    }
+
+    private static void table(StringBuilder b, java.util.List<java.util.List<String>> rows) {
+        int columns = 1;
+        for (java.util.List<String> row : rows) columns = Math.max(columns, row.size());
+        String line = " w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"000000\"/>";
+        b.append("<w:tbl><w:tblPr><w:tblW w:w=\"5000\" w:type=\"pct\"/><w:tblBorders><w:top").append(line).append("<w:left").append(line)
+                .append("<w:bottom").append(line).append("<w:right").append(line).append("<w:insideH").append(line).append("<w:insideV").append(line)
+                .append("</w:tblBorders></w:tblPr><w:tblGrid>");
+        for (int x = 0; x < columns; x++) b.append("<w:gridCol w:w=\"").append(9000 / columns).append("\"/>");
+        b.append("</w:tblGrid>");
+        for (java.util.List<String> row : rows) {
+            b.append("<w:tr>");
+            for (int x = 0; x < columns; x++) {
+                String cell = x < row.size() ? row.get(x) : "";
+                b.append("<w:tc><w:p>");
+                if (!cell.isEmpty()) b.append("<w:r><w:t xml:space=\"preserve\">").append(Doc.esc(cell.replace('\n', ' '))).append("</w:t></w:r>");
+                b.append("</w:p></w:tc>");
+            }
+            b.append("</w:tr>");
+        }
+        b.append("</w:tbl>");
     }
 
     private static void run(StringBuilder b, Doc.Run r, boolean inHeading) {

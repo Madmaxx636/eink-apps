@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Reads the calendars already on the phone. New and changed events are made in your calendar app,
-         so this app never writes to the calendar and has no network permission. -->
+    <!-- Reads and changes the calendars already on the phone; whatever syncs them keeps doing so. No network permission. -->
     <uses-permission android:name="android.permission.READ_CALENDAR" />
+
+    <uses-permission android:name="android.permission.WRITE_CALENDAR" />
 
     <queries>
         <intent><action android:name="android.intent.action.VIEW" /><data android:mimeType="vnd.android.cursor.item/event" /></intent>
@@ -21,6 +22,13 @@
                 <category android:name="android.intent.category.APP_CALENDAR" />
             </intent-filter>
         </activity>
+        <activity android:name=".EventEditActivity" android:exported="false" android:theme="@style/InkTheme" android:windowSoftInputMode="adjustResize" />
+        <receiver android:name=".AgendaWidget" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <intent-filter><action android:name="android.intent.action.PROVIDER_CHANGED" /><data android:scheme="content" android:host="com.android.calendar" /></intent-filter>
+            <intent-filter><action android:name="android.intent.action.TIME_SET" /><action android:name="android.intent.action.TIMEZONE_CHANGED" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info" />
+        </receiver>
         <activity android:name=".CalendarSettings" android:exported="false" android:theme="@style/InkTheme" />
     </application>
 </manifest>

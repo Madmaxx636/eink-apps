@@ -15,7 +15,7 @@ android {
         applicationId = "app.eink.clock"
         minSdk = 26
         targetSdk = 34
-        versionCode = 3
+        versionCode = 4
         versionName = "1.1"
     }
 

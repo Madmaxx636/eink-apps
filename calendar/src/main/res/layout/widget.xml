@@ -1,0 +1,18 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/root"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical"
+    android:padding="10dp" android:background="@drawable/widget_bg">
+    <TextView android:id="@+id/head" android:text="Upcoming events" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:textColor="@color/widget_fg" android:textSize="14sp" android:textStyle="bold" android:maxLines="1" />
+    <TextView android:id="@+id/line1" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:textColor="@color/widget_fg" android:textSize="13sp" android:maxLines="1" android:ellipsize="end" />
+    <TextView android:id="@+id/line2" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:textColor="@color/widget_fg" android:textSize="13sp" android:maxLines="1" android:ellipsize="end" />
+    <TextView android:id="@+id/line3" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:textColor="@color/widget_fg" android:textSize="13sp" android:maxLines="1" android:ellipsize="end" />
+    <TextView android:id="@+id/line4" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:textColor="@color/widget_fg" android:textSize="13sp" android:maxLines="1" android:ellipsize="end" />
+    <TextView android:id="@+id/line5" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:textColor="@color/widget_fg" android:textSize="13sp" android:maxLines="1" android:ellipsize="end" />
+    <TextView android:id="@+id/line6" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:textColor="@color/widget_fg" android:textSize="13sp" android:maxLines="1" android:ellipsize="end" />
+</LinearLayout>

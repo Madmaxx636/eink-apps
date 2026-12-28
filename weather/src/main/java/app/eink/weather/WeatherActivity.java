@@ -55,6 +55,8 @@ public class WeatherActivity extends InkActivity {
 
     @Override protected void onResume() {
         super.onResume();
+        Refresh.schedule(this);
+        WeatherWidget.update(this);
         if (idx == HERE) follow();
         if (current() == null) { render(); return; }
         long age = System.currentTimeMillis() - InkPrefs.sp(this).getLong("cacheTime", 0);
@@ -73,22 +75,9 @@ public class WeatherActivity extends InkActivity {
         return idx >= 0 && idx < places.size() ? places.get(idx) : null;
     }
 
-    private boolean imperial() {
-        String u = InkPrefs.getStr(this, "units", "auto");
-        if (u.equals("auto")) {
-            String c = Locale.getDefault().getCountry();
-            return c.equals("US") || c.equals("LR") || c.equals("MM");
-        }
-        return u.equals("imperial");
-    }
+    private boolean imperial() { return Saved.imperial(this); }
 
-    private String source() { return InkPrefs.getStr(this, "source", Sources.BEST); }
-
-    private String cacheKey() {
-        Api.Place p = current();
-        if (p == null) return "";
-        return p.lat + "," + p.lon + "," + source() + imperial() + InkPrefs.getBool(this, "airQuality", true) + InkPrefs.getBool(this, "alerts", true);
-    }
+    private String cacheKey() { return Saved.cacheKey(this, current()); }
 
     // ---- places ----
 
@@ -267,25 +256,9 @@ public class WeatherActivity extends InkActivity {
         loadingKey = key;
         error = null;
         refreshBtn.setText("Loading…");
-        final boolean imp = imperial();
-        final boolean wantAq = InkPrefs.getBool(this, "airQuality", true), wantAlerts = InkPrefs.getBool(this, "alerts", true) && p.isUs();
-        final String source = source();
         render();
         new Thread(() -> {
-            String json = null, aq = null, alerts = null, err = null, note = Sources.name(source);
-            try { json = Api.forecast(p, imp); } catch (Exception e) { err = e.getMessage() == null ? "No connection" : e.getMessage(); }
-            // Another source is laid over that forecast; if it fails, the forecast still shows and says so.
-            if (json != null && !source.equals(Sources.BEST)) try {
-                json = Sources.overlay(json, Sources.fetch(source, p), imp, System.currentTimeMillis() / 1000);
-                if (source.equals("met")) note += " (after 2½ days: Open-Meteo)";
-            } catch (Exception e) {
-                note = Sources.name(source) + " " + (e.getMessage() != null && e.getMessage().startsWith("only") ? e.getMessage() : "did not answer")
-                        + "; showing " + Sources.NAMES[0];
-            }
-            // These two are extras: if they fail the forecast still shows.
-            if (json != null && wantAq) try { aq = Api.airQuality(p); } catch (Exception ignored) {}
-            if (json != null && wantAlerts) try { alerts = Api.alerts(p); } catch (Exception ignored) {}
-            final String j = json, a = aq, w = alerts, er = err, from = note;
+            final Saved.Download d = Saved.download(this, p);
             runOnUiThread(() -> {
                 if (isDestroyed()) return;
                 if (!key.equals(loadingKey)) return;     // another place was picked meanwhile; its own fetch will land
@@ -293,11 +266,10 @@ public class WeatherActivity extends InkActivity {
                 loadingKey = null;
                 refreshBtn.setText("Refresh");
                 if (!key.equals(cacheKey())) return;
-                if (j != null) {
-                    InkPrefs.sp(this).edit().putString("cache", j).putString("cacheAq", a).putString("cacheAlerts", w)
-                            .putString("cacheNote", from).putString("cacheKey", key).putLong("cacheTime", System.currentTimeMillis()).apply();
-                } else error = "Could not update: " + er;
+                if (d.json != null) Saved.keep(this, d, key);
+                else error = "Could not update: " + d.error;
                 render();
+                WeatherWidget.update(this);
             });
         }).start();
     }
@@ -417,6 +389,21 @@ public class WeatherActivity extends InkActivity {
         for (int i = 0; i < pairs.length; i += 2) rows.add(pairRow(pairs[i], pairs[i + 1]));
 
         // Hourly
+        int hours = Math.min(f.hn, 24);
+        if (hours > 1) {
+            String[] labels = new String[hours];
+            SimpleDateFormat in = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm", Locale.ROOT),
+                    out = new SimpleDateFormat(DateFormat.is24HourFormat(this) ? "HH" : "ha", Locale.getDefault());
+            for (int i = 0; i < hours; i++) {
+                try { labels[i] = out.format(in.parse(f.hTime[i])); } catch (ParseException e) { labels[i] = ""; }
+            }
+            LinearLayout block = new LinearLayout(this);
+            block.setOrientation(LinearLayout.VERTICAL);
+            block.addView(section("Temperature and rain"));
+            block.addView(new HourlyGraph(this, java.util.Arrays.copyOf(f.hTemp, hours), java.util.Arrays.copyOf(f.hProb, hours), labels),
+                    new LinearLayout.LayoutParams(-1, -2));
+            rows.add(block);
+        }
         rows.add(section(Display.isEink(this) ? "Next 24 hours  (swipe sideways)" : "Next 24 hours"));
         rows.add(hourly(f));
 
@@ -424,7 +411,10 @@ public class WeatherActivity extends InkActivity {
         rows.add(section("Daily forecast  (tap a day for more)"));
         for (int i = 0; i < f.dn; i++) { rows.add(dayRow(f, i)); rows.add(Ui.divider(this)); }
 
-        rows.add(section("Satellite"));
+        rows.add(section("Radar and satellite"));
+        rows.add(Ui.row(this, "Rain radar  ›", "The latest radar as a still picture.",
+                () -> startActivity(new android.content.Intent(this, RadarActivity.class)
+                        .putExtra("lat", place.lat).putExtra("lon", place.lon).putExtra("us", place.isUs()))));
         rows.add(Ui.row(this, "Satellite image  ›", "A still picture from the NOAA GOES weather satellites. It does not move.",
                 () -> startActivity(new android.content.Intent(this, SatelliteActivity.class)
                         .putExtra("lat", place.lat).putExtra("lon", place.lon).putExtra("name", place.name))));

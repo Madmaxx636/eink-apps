@@ -56,6 +56,27 @@ public class FilesSettings extends SettingsActivity {
             recreate();
         }));
 
+        boolean trash = InkPrefs.getBool(this, "trash", true);
+        add(Ui.row(this, "Delete to the trash", trash ? "On. Deleted files can be restored." : "Off. Deleting is for good.", () -> {
+            InkPrefs.put(this, "trash", !InkPrefs.getBool(this, "trash", true));
+            recreate();
+        }));
+        final int[] days = {7, 30, 90, 0};
+        final String[] dayNames = {"After 7 days", "After 30 days", "After 90 days", "Never"};
+        int cd = InkPrefs.getInt(this, "trashDays", 30), di = 1;
+        for (int i = 0; i < days.length; i++) if (days[i] == cd) di = i;
+        final int dsel = di;
+        add(Ui.row(this, "Empty old items from the trash", dayNames[di], () ->
+                Ui.choose(this, "Empty old items", dayNames, dsel, i -> { InkPrefs.put(this, "trashDays", days[i]); recreate(); })));
+
+        boolean viewer = InkPrefs.getBool(this, "viewer", true);
+        add(Ui.row(this, "Open text and pictures here", viewer ? "On" : "Off: other apps open them", () -> {
+            InkPrefs.put(this, "viewer", !InkPrefs.getBool(this, "viewer", true));
+            recreate();
+        }));
+
+        add(Ui.row(this, "Open-source licences", "The libraries behind network shares", this::showLicences));
+
         boolean pin = FilesPrefs.hasPin(this);
         add(Ui.row(this, "PIN lock", pin ? "On. Asked when the app is opened or has been away for a while. Tap to change or remove it." : "Off. Tap to set a PIN.", () -> {
             if (!pin) askNewPin();
@@ -76,6 +97,19 @@ public class FilesSettings extends SettingsActivity {
             add(Ui.row(this, "Unlock with fingerprint or face", Build.VERSION.SDK_INT < 29
                     ? "Needs Android 10 or later." : "Set up a fingerprint or face in Android Settings first.", null));
         }
+    }
+
+    private void showLicences() {
+        String text;
+        try (java.io.InputStream in = getAssets().open("third-party.txt")) {
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
+            text = out.toString("UTF-8");
+        } catch (java.io.IOException e) {
+            return;
+        }
+        Ui.dialog(this).setTitle("Open-source licences").setMessage(text).setPositiveButton("Close", null).show();
     }
 
     private EditText pinField(String hint) {

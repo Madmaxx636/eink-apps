@@ -1,0 +1,4 @@
+<resources>
+    <color name="widget_bg">#FFFFFFFF</color>
+    <color name="widget_fg">#FF000000</color>
+</resources>

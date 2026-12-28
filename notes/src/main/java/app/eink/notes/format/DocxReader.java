@@ -14,7 +14,7 @@ import org.xml.sax.helpers.DefaultHandler;
 
 /**
  * Reads the text and basic formatting of a Word (.docx) file: paragraphs, headings, bold, italic, underline,
- * strike, sizes, fonts, alignment and lists. Tables are flattened to their paragraphs; pictures are skipped.
+ * strike, sizes, fonts, alignment and lists. Tables keep their text, without formatting; pictures are skipped.
  */
 public final class DocxReader {
     private DocxReader() {}
@@ -77,6 +77,10 @@ public final class DocxReader {
         private Doc.Para para;
         private Doc.Run look = new Doc.Run("");
         private boolean inRun, inPPr, inT;
+        private int inTable;                 // tables inside tables are read as part of the outer cell
+        private Doc.Para table;
+        private java.util.List<String> row;
+        private StringBuilder cell;
         private final StringBuilder text = new StringBuilder();
 
         Body(Map<String, String> numFmt) { this.numFmt = numFmt; }
@@ -88,7 +92,19 @@ public final class DocxReader {
 
         @Override public void startElement(String u, String l, String q, Attributes a) {
             switch (q) {
-                case "w:p": para = doc.newPara(); break;
+                case "w:tbl":
+                    if (inTable++ == 0) {
+                        table = doc.newPara();
+                        table.table = new java.util.ArrayList<>();
+                        para = null;
+                    }
+                    break;
+                case "w:tr": if (inTable == 1) table.table.add(row = new java.util.ArrayList<>()); break;
+                case "w:tc": if (inTable == 1) cell = new StringBuilder(); break;
+                case "w:p":
+                    if (inTable == 0) para = doc.newPara();
+                    else if (cell != null && cell.length() > 0) cell.append('\n');
+                    break;
                 case "w:pPr": inPPr = true; break;
                 case "w:pStyle": {
                     String v = a.getValue("w:val");
@@ -151,6 +167,10 @@ public final class DocxReader {
         }
 
         private void add(String t) {
+            if (inTable > 0) {
+                if (cell != null) cell.append(t);
+                return;
+            }
             if (para == null || t.isEmpty()) return;
             para.add(look.copyLook(t));
         }
@@ -163,6 +183,8 @@ public final class DocxReader {
                 case "w:r": inRun = false; break;
                 case "w:pPr": inPPr = false; break;
                 case "w:p": para = null; break;
+                case "w:tbl": inTable--; break;
+                case "w:tc": if (inTable == 1 && row != null && cell != null) { row.add(cell.toString().trim()); cell = null; } break;
                 default: break;
             }
         }

@@ -11,11 +11,11 @@ import app.eink.core.InkActivity;
 import app.eink.core.InkPrefs;
 import app.eink.core.Ui;
 
-/** Calculator, tip calculator, currency converter and unit converter. */
+/** Calculator, tip calculator, currency and unit converters, and the loan, discount and date tools. */
 public class CalcActivity extends InkActivity {
-    private static final String[] NAMES = {"Calc", "Tip", "Money", "Units"};
+    private static final String[] NAMES = {"Calc", "Tip", "Money", "Units", "More"};
 
-    private final Tab[] tabs = new Tab[4];
+    private final Tab[] tabs = new Tab[5];
     private CalcTab calc;
     private LinearLayout tabRow;
     private FrameLayout body;
@@ -29,6 +29,7 @@ public class CalcActivity extends InkActivity {
         tabs[1] = new TipTab(this);
         tabs[2] = new MoneyTab(this);
         tabs[3] = new UnitsTab(this);
+        tabs[4] = new MoreTab(this);
         tab = b != null ? b.getInt("tab", InkPrefs.getInt(this, "startTab", 0)) : InkPrefs.getInt(this, "startTab", 0);
 
         LinearLayout root = new LinearLayout(this);
@@ -64,6 +65,10 @@ public class CalcActivity extends InkActivity {
             final int idx = i;
             TextView b = Ui.button(this, NAMES[i], () -> { if (tab != idx) showTab(idx); });
             b.setMinWidth(0);
+            ((app.eink.core.IconButton) b).setNoIcon(true);      // five tabs: words only, so none wraps on a small screen
+            b.setSingleLine(true);
+            b.setPadding(0, b.getPaddingTop(), 0, b.getPaddingBottom());
+            b.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, Display.sp(this, 13));
             Ui.style(b, i == t);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
             lp.setMargins(Display.dp(this, 2), 0, Display.dp(this, 2), 0);
@@ -79,7 +84,7 @@ public class CalcActivity extends InkActivity {
         tabs[tab].onShow();
     }
 
-    /** Swipe left or right to change between the four screens. */
+    /** Swipe left or right to change between the screens. */
     @Override protected boolean onSwipe(int dir) {
         int to = tab + dir;
         if (to < 0 || to >= NAMES.length) return false;

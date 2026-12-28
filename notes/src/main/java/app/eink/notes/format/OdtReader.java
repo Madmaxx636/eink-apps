@@ -13,8 +13,7 @@ import org.xml.sax.Attributes;
 import org.xml.sax.helpers.DefaultHandler;
 
 /**
- * Reads the text and basic formatting of an OpenDocument text (.odt) file. Tables are flattened to their
- * paragraphs; pictures, text boxes and footnotes are skipped.
+ * Reads the text and basic formatting of an OpenDocument text (.odt) file. Tables keep their text, without formatting; pictures, text boxes and footnotes are skipped.
  */
 public final class OdtReader {
     private OdtReader() {}
@@ -59,6 +58,10 @@ public final class OdtReader {
         private String paraStyle;
         private int skip;      // inside something whose text we ignore
         private boolean lineStart;
+        private int inTable;
+        private Doc.Para table;
+        private List<String> row;
+        private StringBuilder cell;
 
         private static Boolean on(String v, String yes) { return v == null ? null : v.equals(yes); }
 
@@ -66,6 +69,21 @@ public final class OdtReader {
             if (q.equals("office:body") || q.equals("office:text")) inBody = true;
             if (!inBody) { style(q, a); return; }
             if (skip > 0 || q.equals("draw:frame") || q.equals("text:note") || q.equals("office:annotation")) { skip++; return; }
+            if (q.equals("table:table")) {
+                if (inTable++ == 0) {
+                    table = doc.newPara();
+                    table.table = new ArrayList<>();
+                    para = null;
+                }
+                return;
+            }
+            if (inTable > 0) {
+                if (inTable == 1 && q.equals("table:table-row")) table.table.add(row = new ArrayList<>());
+                else if (inTable == 1 && q.equals("table:table-cell")) cell = new StringBuilder();
+                else if (cell != null && q.equals("text:p") && cell.length() > 0) cell.append('\n');
+                else if (cell != null && q.equals("text:s")) cell.append(' ');
+                return;
+            }
             switch (q) {
                 case "text:list": {
                     String s = a.getValue("text:style-name");
@@ -152,6 +170,10 @@ public final class OdtReader {
         }
 
         @Override public void characters(char[] ch, int s, int n) {
+            if (inBody && cell != null && skip == 0) {
+                cell.append(ch, s, n);
+                return;
+            }
             if (!inBody || para == null || skip > 0) return;
             String t = new String(ch, s, n).replaceAll("[ \\t\\r\\n]+", " ");
             if (lineStart && t.startsWith(" ")) t = t.substring(1);   // ODF drops spaces at the start of a paragraph
@@ -168,6 +190,11 @@ public final class OdtReader {
             }
             if (!inBody) {
                 if (q.equals("style:style") || q.equals("text:list-style")) { cur = null; curListStyle = null; }
+                return;
+            }
+            if (q.equals("table:table")) { inTable--; return; }
+            if (inTable > 0) {
+                if (inTable == 1 && q.equals("table:table-cell") && row != null && cell != null) { row.add(cell.toString().trim()); cell = null; }
                 return;
             }
             switch (q) {

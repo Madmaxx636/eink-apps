@@ -2,8 +2,23 @@
 
 ## 1.1
 
+The 1.1 downloads were replaced on 28 December 2026 to add the features below. The version number is still 1.1, so if
+you installed 1.1 before that, the auto-updating apps will not offer this build: download it and install it over the
+old one once. Your data is kept.
+
 ### New
 
+- **Ink Pad**: folders, search across all documents, checklists with tick boxes, simple tables, and backup and restore
+  of everything in one zip file. Tables and checklists are kept in .docx, .odt, HTML and text files.
+- **Weather**: a rain radar picture, an hourly temperature and rain graph, a home screen widget, and optional
+  notifications for severe weather.
+- **Clock**: several timers at once, each with its own name, saved timer presets, a bedtime reminder, and alarms that
+  can get louder gradually.
+- **Calculator**: loan, discount and date tools, a sum you can edit anywhere with the cursor, and a Copy button.
+- **Calendar**: a week view, adding and editing events in the app, event search, and a home screen widget. A calendar
+  kept only on the phone is offered if there is none yet.
+- **Files**: a trash you can restore from, a built-in text and picture viewer, renaming many files at once, and network
+  shares over SMB, WebDAV and FTP.
 - **Natural theme**: each app can look like the thing it replaces. Ink Pad is a yellow legal pad with ruled lines,
   Calendar a wall calendar, Calculator a black desk calculator, Clock wood and brass, Weather a newspaper page and
   Files a manila folder.

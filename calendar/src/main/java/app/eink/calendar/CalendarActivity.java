@@ -38,11 +38,13 @@ public class CalendarActivity extends InkActivity {
 
     private final Calendar shown = Calendar.getInstance();   // any day inside the month on screen
     private long selected = CalEvents.startOfDay(System.currentTimeMillis());
-    private boolean agendaMode;
+    private static final int MONTH = 0, WEEK = 1, AGENDA = 2;
+    private int mode;
+    private String query;                   // non-null while showing search results
     private boolean allowed;
 
     private LinearLayout root, grid;
-    private TextView title, modeBtn;
+    private TextView title;
     private PagedScroll list;
     private Map<Long, List<CalEvents.Event>> byDay = new HashMap<>();
 
@@ -51,12 +53,23 @@ public class CalendarActivity extends InkActivity {
         if (b != null) {
             selected = b.getLong("selected", selected);
             shown.setTimeInMillis(selected);
-            agendaMode = b.getBoolean("agenda");
+            mode = b.getInt("mode");
+            query = b.getString("query");
         }
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         setScreen("Calendar", root);
-        modeBtn = addBarButton(agendaMode ? "Month" : "Agenda", () -> { agendaMode = !agendaMode; modeBtn.setText(agendaMode ? "Month" : "Agenda"); build(); });
+        if (b == null) mode = InkPrefs.getInt(this, "view", MONTH);
+        addBarButton("View", () -> Ui.choose(this, "View", new String[]{"Month", "Week", "Agenda"}, mode, i -> {
+            mode = i;
+            query = null;
+            InkPrefs.put(this, "view", i);
+            build();
+        }));
+        addBarButton("Search", () -> Ui.prompt(this, "Search events", query == null ? "" : query, "Search", q -> {
+            query = q.isEmpty() ? null : q;
+            build();
+        }));
         addBarButton("Add", this::addEvent);
         addSettingsButton();
     }
@@ -64,13 +77,15 @@ public class CalendarActivity extends InkActivity {
     @Override protected void onSaveInstanceState(Bundle o) {
         super.onSaveInstanceState(o);
         o.putLong("selected", selected);
-        o.putBoolean("agenda", agendaMode);
+        o.putInt("mode", mode);
+        o.putString("query", query);
     }
 
     @Override protected void onResume() {
         super.onResume();
         allowed = checkSelfPermission(Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED;
-        build(); // events may have been added in the calendar app
+        build(); // events may have been added elsewhere
+        AgendaWidget.update(this);
     }
 
     @Override protected boolean onPage(int dir) { return list != null && list.turn(dir); }
@@ -96,13 +111,15 @@ public class CalendarActivity extends InkActivity {
         list = new PagedScroll(this);
         if (!allowed) {
             List<View> rows = new ArrayList<>();
-            rows.add(Ui.row(this, "Calendar access needed", "Tap to allow reading your calendars. Events never leave this phone.",
-                    () -> requestPermissions(new String[]{Manifest.permission.READ_CALENDAR}, REQ)));
+            rows.add(Ui.row(this, "Calendar access needed", "Tap to allow reading and changing your calendars. This app has no internet access.",
+                    () -> requestPermissions(new String[]{Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR}, REQ)));
             list.setRows(rows);
             root.addView(list, new LinearLayout.LayoutParams(-1, 0, 1f));
             return;
         }
-        if (agendaMode) { buildAgenda(); return; }
+        if (query != null) { buildSearch(); return; }
+        if (mode == AGENDA) { buildAgenda(); return; }
+        if (mode == WEEK) { buildWeek(); return; }
         boolean navBottom = "bottom".equals(InkPrefs.getStr(this, "navPos", "top"));
         View nav = buildNav();
         if (!navBottom) root.addView(nav, new LinearLayout.LayoutParams(-1, -2));
@@ -123,8 +140,8 @@ public class CalendarActivity extends InkActivity {
         nav.setGravity(Gravity.CENTER_VERTICAL);
         int p = Display.dp(this, 4);
         nav.setPadding(p, p, p, p);
-        TextView prev = Ui.button(this, "‹", () -> moveMonth(-1));
-        TextView next = Ui.button(this, "›", () -> moveMonth(1));
+        TextView prev = Ui.button(this, "‹", () -> move(-1));
+        TextView next = Ui.button(this, "›", () -> move(1));
         title = Ui.text(this, "", 19, true);
         title.setGravity(Gravity.CENTER);
         title.setClickable(true);
@@ -149,6 +166,86 @@ public class CalendarActivity extends InkActivity {
         s.set(shown.get(Calendar.YEAR), shown.get(Calendar.MONTH), day);
         selected = CalEvents.startOfDay(s.getTimeInMillis());
         build();
+    }
+
+    private void move(int d) {
+        if (mode == MONTH) { moveMonth(d); return; }
+        Calendar c = Calendar.getInstance();
+        c.setTimeInMillis(selected);
+        c.add(Calendar.DAY_OF_MONTH, d * (mode == WEEK ? 7 : InkPrefs.getInt(this, "agendaDays", 30)));
+        selected = CalEvents.startOfDay(c.getTimeInMillis());
+        shown.setTimeInMillis(selected);
+        build();
+    }
+
+    // ---- week ----
+
+    private void buildWeek() {
+        boolean navBottom = "bottom".equals(InkPrefs.getStr(this, "navPos", "top"));
+        View nav = buildNav();
+        Calendar c = Calendar.getInstance();
+        c.setTimeInMillis(selected);
+        c.add(Calendar.DAY_OF_MONTH, -((c.get(Calendar.DAY_OF_WEEK) - firstDay() + 7) % 7));
+        long from = CalEvents.startOfDay(c.getTimeInMillis());
+        c.add(Calendar.DAY_OF_MONTH, 7);
+        List<CalEvents.Event> evs = CalEvents.load(this, from, c.getTimeInMillis());
+        title.setText(DateUtils.formatDateRange(this, from, c.getTimeInMillis() - 1, DateUtils.FORMAT_SHOW_DATE | DateUtils.FORMAT_ABBREV_ALL));
+
+        List<View> rows = new ArrayList<>();
+        int p = Display.dp(this, 12);
+        long today = CalEvents.startOfDay(System.currentTimeMillis());
+        c.setTimeInMillis(from);
+        for (int i = 0; i < 7; i++) {
+            final long day = c.getTimeInMillis();
+            c.add(Calendar.DAY_OF_MONTH, 1);
+            long next = c.getTimeInMillis();
+            TextView h = Ui.text(this, (day == today ? "● " : "") + DateUtils.formatDateTime(this, day,
+                    DateUtils.FORMAT_SHOW_WEEKDAY | DateUtils.FORMAT_SHOW_DATE | DateUtils.FORMAT_ABBREV_ALL) + "   +", 15, true);
+            h.setPadding(p, Display.dp(this, 10), p, Display.dp(this, 4));
+            h.setClickable(true);
+            h.setContentDescription("Add an event on this day");
+            h.setOnClickListener(v -> { selected = day; addEvent(); });
+            h.setTag(PagedScroll.KEEP_WITH_NEXT);
+            rows.add(h);
+            boolean any = false;
+            for (CalEvents.Event e : evs) {
+                if (e.begin >= next || Math.max(e.end, e.begin + 1) <= day) continue;
+                rows.add(eventRow(e));
+                any = true;
+            }
+            if (!any) {
+                TextView none = Ui.dimText(this, "Nothing planned", 13);
+                none.setPadding(p, 0, p, Display.dp(this, 4));
+                rows.add(none);
+            }
+            rows.add(Ui.divider(this));
+        }
+        list.setRows(rows);
+        if (!navBottom) root.addView(nav, new LinearLayout.LayoutParams(-1, -2));
+        root.addView(list, new LinearLayout.LayoutParams(-1, 0, 1f));
+        if (navBottom) { root.addView(Ui.divider(this)); root.addView(nav, new LinearLayout.LayoutParams(-1, -2)); }
+    }
+
+    // ---- search ----
+
+    private void buildSearch() {
+        List<View> rows = new ArrayList<>();
+        rows.add(Ui.row(this, "Results for “" + query + "”", "Tap here to go back to the calendar", () -> { query = null; build(); }));
+        rows.add(Ui.divider(this));
+        List<CalEvents.Event> found = EventStore.search(this, query);
+        for (CalEvents.Event e : found) {
+            rows.add(eventRow(e, DateUtils.formatDateTime(this, e.begin,
+                    DateUtils.FORMAT_SHOW_WEEKDAY | DateUtils.FORMAT_SHOW_DATE | DateUtils.FORMAT_SHOW_YEAR | DateUtils.FORMAT_ABBREV_ALL) + "  ·  "));
+            rows.add(Ui.divider(this));
+        }
+        if (found.isEmpty()) rows.add(Ui.row(this, "Nothing found", "Looked from a year back to two years ahead", null));
+        list.setRows(rows);
+        root.addView(list, new LinearLayout.LayoutParams(-1, 0, 1f));
+    }
+
+    @Override public void onBackPressed() {
+        if (query != null) { query = null; build(); }
+        else super.onBackPressed();
     }
 
     private void buildWeekdays() {
@@ -292,15 +389,31 @@ public class CalendarActivity extends InkActivity {
         list.setRows(rows);
     }
 
-    private View eventRow(final CalEvents.Event e) {
+    private View eventRow(CalEvents.Event e) { return eventRow(e, ""); }
+
+    private View eventRow(final CalEvents.Event e, String before) {
         SimpleDateFormat tf = new SimpleDateFormat(is24() ? "HH:mm" : "h:mm a", Locale.getDefault());
         String when = e.allDay ? "All day" : tf.format(new Date(e.begin)) + " – " + tf.format(new Date(e.end));
-        String sub = when + (e.where == null || e.where.isEmpty() ? "" : "  ·  " + e.where);
-        return Ui.row(this, e.title == null || e.title.isEmpty() ? "(No title)" : e.title, sub, () -> {
-            Intent i = new Intent(Intent.ACTION_VIEW, ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, e.id));
-            i.putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, e.begin).putExtra(CalendarContract.EXTRA_EVENT_END_TIME, e.end);
-            open(i);
-        });
+        String sub = before + when + (e.where == null || e.where.isEmpty() ? "" : "  ·  " + e.where);
+        return Ui.row(this, e.title == null || e.title.isEmpty() ? "(No title)" : e.title, sub, () -> openEvent(e));
+    }
+
+    /** Events in calendars that can be changed open in the editor; read-only ones go to the calendar app. */
+    private void openEvent(CalEvents.Event e) {
+        if (checkSelfPermission(Manifest.permission.WRITE_CALENDAR) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.WRITE_CALENDAR}, REQ);
+            return;
+        }
+        EventStore.Details d = EventStore.load(this, e.id, e.begin, e.end);
+        boolean writable = false;
+        if (d != null) for (EventStore.Cal c : EventStore.calendars(this)) if (c.id == d.calendar) writable = c.writable;
+        if (writable) {
+            startActivity(new Intent(this, EventEditActivity.class).putExtra("id", e.id).putExtra("begin", e.begin).putExtra("end", e.end));
+            return;
+        }
+        Intent i = new Intent(Intent.ACTION_VIEW, ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, e.id));
+        i.putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, e.begin).putExtra(CalendarContract.EXTRA_EVENT_END_TIME, e.end);
+        open(i);
     }
 
     private void buildAgenda() {
@@ -335,10 +448,14 @@ public class CalendarActivity extends InkActivity {
         c.setTimeInMillis(selected);
         Calendar now = Calendar.getInstance();
         c.set(Calendar.HOUR_OF_DAY, Math.min(23, now.get(Calendar.HOUR_OF_DAY) + 1));
-        Intent i = new Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI)
-                .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, c.getTimeInMillis())
-                .putExtra(CalendarContract.EXTRA_EVENT_END_TIME, c.getTimeInMillis() + 3600000L);
-        open(i);
+        if (checkSelfPermission(Manifest.permission.WRITE_CALENDAR) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR}, REQ);
+            return;
+        }
+        c.set(Calendar.MINUTE, 0);
+        c.set(Calendar.SECOND, 0);
+        startActivity(new Intent(this, EventEditActivity.class)
+                .putExtra("begin", c.getTimeInMillis()).putExtra("end", c.getTimeInMillis() + 3600000L));
     }
 
     private void open(Intent i) {
@@ -348,17 +465,10 @@ public class CalendarActivity extends InkActivity {
 
     @Override protected Class<? extends android.app.Activity> settingsClass() { return CalendarSettings.class; }
 
-    /** Swipe left for the next month (or the next stretch of days in the agenda), right for the one before. */
+    /** Swipe left for the next month, week or stretch of the agenda, right for the one before. */
     @Override protected boolean onSwipe(int dir) {
-        if (!allowed) return false;
-        if (agendaMode) {
-            Calendar c = Calendar.getInstance();
-            c.setTimeInMillis(selected);
-            c.add(Calendar.DAY_OF_MONTH, dir * InkPrefs.getInt(this, "agendaDays", 30));
-            selected = CalEvents.startOfDay(c.getTimeInMillis());
-            shown.setTimeInMillis(selected);
-            build();
-        } else moveMonth(dir);
+        if (!allowed || query != null) return false;
+        move(dir);
         return true;
     }
 

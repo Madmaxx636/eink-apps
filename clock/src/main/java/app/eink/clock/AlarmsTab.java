@@ -58,6 +58,8 @@ final class AlarmsTab extends Tab {
             rows.add(Ui.row(a, "Allow full-screen alarms", "Needed to show the alarm over the lock screen. Tap to open the setting.",
                     () -> a.startActivity(new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:" + a.getPackageName())))));
 
+        rows.add(Ui.row(a, "Bedtime reminder", Bedtime.on(a) ? "Every day at " + time(Bedtime.hour(a), Bedtime.minute(a)) : "Off", this::bedtime));
+
         String[] names = dayNames();
         List<Alarm> alarms = AlarmStore.all(a);
         if (alarms.isEmpty()) rows.add(Ui.row(a, "No alarms", "Tap New alarm to set one", null));
@@ -108,10 +110,28 @@ final class AlarmsTab extends Tab {
         list.setRows(rows);
     }
 
-    private String time(Alarm al) {
-        if (a.is24()) return String.format(Locale.ROOT, "%02d:%02d", al.hour, al.minute);
-        int h = al.hour % 12 == 0 ? 12 : al.hour % 12;
-        return String.format(Locale.ROOT, "%d:%02d %s", h, al.minute, al.hour < 12 ? "AM" : "PM");
+    private String time(Alarm al) { return time(al.hour, al.minute); }
+
+    private String time(int hour, int minute) {
+        if (a.is24()) return String.format(Locale.ROOT, "%02d:%02d", hour, minute);
+        int h = hour % 12 == 0 ? 12 : hour % 12;
+        return String.format(Locale.ROOT, "%d:%02d %s", h, minute, hour < 12 ? "AM" : "PM");
+    }
+
+    private void bedtime() {
+        Runnable pick = () -> new android.app.TimePickerDialog(a, android.R.style.Theme_Holo_Light_Dialog, (v, h, m) -> {
+            Bedtime.set(a, true, h, m);
+            a.askNotifications();
+            refresh();
+        }, Bedtime.hour(a), Bedtime.minute(a), a.is24()).show();
+        if (!Bedtime.on(a)) { pick.run(); return; }
+        Ui.choose(a, "Bedtime reminder", new String[]{"Change the time", "Turn it off"}, -1, i -> {
+            if (i == 0) pick.run();
+            else {
+                Bedtime.set(a, false, Bedtime.hour(a), Bedtime.minute(a));
+                refresh();
+            }
+        });
     }
 
     private void edit(int id) {

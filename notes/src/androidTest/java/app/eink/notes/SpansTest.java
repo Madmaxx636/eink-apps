@@ -39,7 +39,21 @@ public class SpansTest {
         d.newPara().add(run("after the list", false, false, 1f));
 
         Doc back = d;
-        for (int i = 0; i < 3; i++) back = Spans.toDoc(new SpannableStringBuilder(Spans.toEditable(back, 40)));
+        for (int i = 0; i < 3; i++) back = Spans.toDoc(new SpannableStringBuilder(Spans.toEditable(back, 40, 400)));
+        assertEquals(DocJson.write(d), DocJson.write(back));
+    }
+
+    @Test public void checklistsAndTablesSurviveTheEditor() {
+        Doc d = new Doc();
+        Doc.Para a = d.newPara();
+        a.list = Doc.DONE;
+        a.add(run("done", false, false, 1f));
+        Doc.Para t = d.newPara();
+        t.table = new java.util.ArrayList<>();
+        t.table.add(java.util.Arrays.asList("a", "b"));
+        d.newPara().add(run("below", false, false, 1f));
+        Doc back = d;
+        for (int i = 0; i < 3; i++) back = Spans.toDoc(new SpannableStringBuilder(Spans.toEditable(back, 40, 400)));
         assertEquals(DocJson.write(d), DocJson.write(back));
     }
 }

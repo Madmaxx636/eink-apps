@@ -35,6 +35,20 @@ public class WeatherSettings extends SettingsActivity {
             recreate();
         }));
 
+        boolean notify = Refresh.notifyOn(this);
+        add(Ui.row(this, "Severe weather notifications", (notify ? "On" : "Off") + ". Checks about once an hour for the place on screen: "
+                + "official warnings in the US, rough weather in the forecast elsewhere.", () -> {
+            boolean on = !Refresh.notifyOn(this);
+            InkPrefs.put(this, "notifySevere", on);
+            if (on && android.os.Build.VERSION.SDK_INT >= 33) requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 5);
+            Refresh.schedule(this);
+            if (on) {
+                final android.content.Context app = getApplicationContext();
+                new Thread(() -> Refresh.run(app)).start();
+            }
+            recreate();
+        }));
+
         boolean lookup = InkPrefs.getBool(this, "nameLookup", true);
         add(Ui.row(this, "Look up the town name online", (lookup ? "On" : "Off") + ". Only used for My location, when the phone cannot name it itself: "
                 + "asks nominatim.openstreetmap.org with the rounded coordinates.", () -> {
@@ -42,14 +56,14 @@ public class WeatherSettings extends SettingsActivity {
             recreate();
         }));
 
-        add(Ui.row(this, "Data sources", "Forecast and air quality: Open-Meteo.com; MET Norway (api.met.no) or weather.gov when chosen as the source. US warnings: weather.gov. Satellite: NOAA. Town names: your phone or OpenStreetMap.", null));
+        add(Ui.row(this, "Data sources", "Forecast and air quality: Open-Meteo.com; MET Norway (api.met.no) or weather.gov when chosen as the source. US warnings: weather.gov. Satellite: NOAA. Radar: weather.gov in the US, RainViewer over OpenStreetMap elsewhere. Town names: your phone or OpenStreetMap.", null));
 
         final int[] mins = {15, 30, 60, 180};
         final String[] minNames = {"15 minutes", "30 minutes", "1 hour", "3 hours"};
         int cur = InkPrefs.getInt(this, "maxAge", 30), mi = 1;
         for (int i = 0; i < mins.length; i++) if (mins[i] == cur) mi = i;
         final int msel = mi;
-        add(Ui.row(this, "Refresh when older than", minNames[mi] + ". Only happens when you open the app.", () ->
+        add(Ui.row(this, "Refresh when older than", minNames[mi] + ". Also updates hourly while a widget or notifications are on.", () ->
                 Ui.choose(this, "Refresh when older than", minNames, msel, i -> { InkPrefs.put(this, "maxAge", mins[i]); recreate(); })));
     }
 }

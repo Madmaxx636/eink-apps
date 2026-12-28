@@ -9,6 +9,7 @@ final class Alarm {
     int days;               // bit 0 is Sunday ... bit 6 is Saturday; 0 means ring once
     boolean enabled = true;
     boolean vibrate = true;
+    boolean fade;            // start quietly and get louder
     String label = "";
     String sound = "";      // ringtone URI, empty for the phone's default alarm sound
 

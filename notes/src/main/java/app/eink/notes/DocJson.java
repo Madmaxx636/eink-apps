@@ -30,6 +30,11 @@ final class DocJson {
                     runs.put(j);
                 }
                 o.put("r", runs);
+                if (p.table != null) {
+                    JSONArray rows = new JSONArray();
+                    for (java.util.List<String> row : p.table) rows.put(new JSONArray(row));
+                    o.put("t", rows);
+                }
                 paras.put(o);
             }
             return new JSONObject().put("v", 1).put("p", paras).toString();
@@ -47,6 +52,15 @@ final class DocJson {
             p.heading = o.optInt("h", 0);
             p.list = o.has("l") ? o.getString("l") : null;
             p.align = o.optInt("a", 0);
+            JSONArray rows = o.optJSONArray("t");
+            if (rows != null) {
+                p.table = new java.util.ArrayList<>();
+                for (int y = 0; y < rows.length(); y++) {
+                    java.util.List<String> row = new java.util.ArrayList<>();
+                    for (int x = 0; x < rows.getJSONArray(y).length(); x++) row.add(rows.getJSONArray(y).getString(x));
+                    p.table.add(row);
+                }
+            }
             JSONArray runs = o.optJSONArray("r");
             if (runs == null) continue;
             for (int k = 0; k < runs.length(); k++) {

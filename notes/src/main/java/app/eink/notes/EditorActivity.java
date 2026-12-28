@@ -41,6 +41,8 @@ public class EditorActivity extends InkActivity {
     private static final int UNDO_LIMIT = 100;
 
     private String id;
+    private String folder;                  // a new document goes in the folder it was made from
+    private int tableWidth;
     private RichEdit edit;
     private boolean deleted;
     private boolean internal;               // set while this class edits the text itself
@@ -81,6 +83,8 @@ public class EditorActivity extends InkActivity {
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         listMargin = Display.dp(this, 28);
+        folder = getIntent().getStringExtra("folder");
+        tableWidth = getResources().getDisplayMetrics().widthPixels - 2 * Display.dp(this, 14) - 2;
         id = b != null ? b.getString("id") : getIntent().getStringExtra("id");
         Doc doc;
         if (id == null) {
@@ -106,7 +110,7 @@ public class EditorActivity extends InkActivity {
         int p = Display.dp(this, 14);
         edit.setPadding(p, p, p, p);
         if (Display.isNatural(this)) edit.setRuled(app.eink.core.Skin.of(this).rule);
-        edit.setText(Spans.toEditable(doc, listMargin), TextView.BufferType.EDITABLE);
+        edit.setText(Spans.toEditable(doc, listMargin, tableWidth), TextView.BufferType.EDITABLE);
         edit.setSelection(edit.getText().length());
         edit.addTextChangedListener(new TextWatcher() {
             private boolean removedNewline;
@@ -137,6 +141,8 @@ public class EditorActivity extends InkActivity {
                 h.post(() -> typing = false);
             }
         });
+        edit.setOnTouchListener((v, ev) -> onTouchText(ev));
+        String find = b == null ? getIntent().getStringExtra("find") : null;     // opened from a search
         edit.setSelectionListener((a, c) -> {
             if (!typing) pending.clear();   // moving the cursor drops formats chosen for the next letters
             refreshToolbar();
@@ -161,6 +167,11 @@ public class EditorActivity extends InkActivity {
         addBarButton("Done", this::finish);
         updateStatus();
         refreshToolbar();
+        if (find != null && !find.isEmpty()) {
+            findBar.setVisibility(View.VISIBLE);
+            findField.setText(find);
+            edit.post(() -> { edit.setSelection(0); findNext(false); });
+        }
         // Put the cursor in the text, so typing (on a screen or physical keyboard) goes into the document and
         // never onto a toolbar button. A new document also brings the on-screen keyboard up.
         edit.requestFocus();
@@ -198,6 +209,8 @@ public class EditorActivity extends InkActivity {
         gap(row);
         toggle(row, "ul", "•", Typeface.BOLD);
         toggle(row, "ol", "1.", Typeface.BOLD);
+        toggle(row, "todo", "☐", Typeface.BOLD);
+        tool(row, "Table", this::insertTable);
         gap(row);
         toggle(row, "al0", "Left", Typeface.NORMAL);
         toggle(row, "al1", "Mid", Typeface.NORMAL);
@@ -244,6 +257,7 @@ public class EditorActivity extends InkActivity {
         for (int i = 1; i <= 3; i++) Ui.style(toggles.get("h" + i), pa.heading == i);
         Ui.style(toggles.get("ul"), Doc.UL.equals(pa.list));
         Ui.style(toggles.get("ol"), Doc.OL.equals(pa.list));
+        Ui.style(toggles.get("todo"), Doc.TODO.equals(pa.list) || Doc.DONE.equals(pa.list));
         for (int i = 0; i <= 2; i++) Ui.style(toggles.get("al" + i), pa.align == i);
         float size = pending.containsKey("z") ? (Float) pending.get("z") : Spans.sizeAt(e, a);
         sizeLabel.setText(Math.round(Doc.BODY_PT * size) + "pt");
@@ -275,7 +289,10 @@ public class EditorActivity extends InkActivity {
                 for (int i = t[0]; i <= t[1]; i++) paras.get(i).align = key.charAt(2) - '0';
             } else {
                 boolean all = true;
-                for (int i = t[0]; i <= t[1]; i++) if (!key.equals(paras.get(i).list)) all = false;
+                for (int i = t[0]; i <= t[1]; i++) {
+                    String l = paras.get(i).list;
+                    if (!key.equals(l) && !(key.equals(Doc.TODO) && Doc.DONE.equals(l))) all = false;
+                }
                 for (int i = t[0]; i <= t[1]; i++) { paras.get(i).list = all ? null : key; if (!all) paras.get(i).heading = 0; }
             }
             Spans.writeParas(edit.getText(), paras, listMargin);
@@ -327,6 +344,66 @@ public class EditorActivity extends InkActivity {
         refreshToolbar();
     }
 
+    // ---- tick boxes and tables ----
+
+    private float downX, downY;
+
+    /** A tap on a tick box ticks it; a tap on a table opens it. Everything else is ordinary text editing. */
+    private boolean onTouchText(android.view.MotionEvent e) {
+        android.text.Layout layout = edit.getLayout();
+        if (layout == null) return false;
+        float x = e.getX() - edit.getTotalPaddingLeft() + edit.getScrollX(), y = e.getY() - edit.getTotalPaddingTop() + edit.getScrollY();
+        int line = layout.getLineForVertical((int) y), start = layout.getLineStart(line);
+        List<Spans.PA> paras = Spans.paragraphs(edit.getText());
+        int at = Spans.touched(paras, start, start)[0];
+        Spans.PA pa = paras.get(at);
+        boolean tick = (Doc.TODO.equals(pa.list) || Doc.DONE.equals(pa.list)) && x < listMargin && start == pa.s;
+        Spans.TableSpan[] tables = edit.getText().getSpans(start, layout.getLineEnd(line), Spans.TableSpan.class);
+        boolean table = tables.length > 0 && y >= layout.getLineTop(line) && y <= layout.getLineBottom(line);
+        if (e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) {
+            downX = e.getX();
+            downY = e.getY();
+            return tick || table;
+        }
+        if (!tick && !table) return false;
+        if (e.getActionMasked() == android.view.MotionEvent.ACTION_UP && Math.abs(e.getX() - downX) + Math.abs(e.getY() - downY) < Display.dp(this, 16)) {
+            if (tick) edit(() -> {
+                pa.list = Doc.TODO.equals(pa.list) ? Doc.DONE : Doc.TODO;
+                Spans.writeParas(edit.getText(), paras, listMargin);
+            });
+            else editTable(tables[0]);
+        }
+        return true;
+    }
+
+    private void insertTable() {
+        List<List<String>> cells = new ArrayList<>();
+        for (int y = 0; y < 3; y++) cells.add(new ArrayList<>(java.util.Arrays.asList("", "")));
+        TableDialog.show(this, cells, done -> edit(() -> {
+            Editable e = edit.getText();
+            int a = Math.max(0, selA());
+            String before = a > 0 && e.charAt(a - 1) != '\n' ? "\n" : "";
+            String after = a < e.length() && e.charAt(a) == '\n' ? "" : "\n";
+            List<Spans.PA> old = Spans.paragraphs(e);
+            e.replace(a, Math.max(0, selB()), before + Spans.TABLE + after);
+            int at = a + before.length();
+            e.setSpan(new Spans.TableSpan(done, tableWidth), at, at + 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            List<Spans.PA> now = Spans.paragraphs(e);
+            for (Spans.PA p : now) if (at >= p.s && at < p.e) { p.list = null; p.heading = 0; }
+            Spans.writeParas(e, now, listMargin);
+        }));
+    }
+
+    private void editTable(final Spans.TableSpan span) {
+        TableDialog.show(this, span.cells, done -> edit(() -> {
+            Editable e = edit.getText();
+            int a = e.getSpanStart(span), b = e.getSpanEnd(span);
+            if (a < 0) return;
+            e.removeSpan(span);
+            e.setSpan(new Spans.TableSpan(done, tableWidth), a, b, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }));
+    }
+
     // ---- paragraphs after a line break was added or removed ----
 
     private void settleParagraphs() {
@@ -352,6 +429,7 @@ public class EditorActivity extends InkActivity {
                         return;
                     }
                     boolean atEnd = after.e - after.s == 0 || (after.e - after.s == 1 && e.charAt(after.s) == '\n');
+                    if (Doc.DONE.equals(after.list)) after.list = Doc.TODO;          // a new item starts unticked
                     if (before.heading > 0 && atEnd) after.heading = 0;   // the line after a heading is body text
                 }
             }
@@ -484,7 +562,8 @@ public class EditorActivity extends InkActivity {
             else if (i == 1) wordCount();
             else if (i == 2) exportMenu();
             else if (i == 3) {
-                Intent s = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, edit.getText().toString());
+                Intent s = new Intent(Intent.ACTION_SEND).setType("text/plain")
+                        .putExtra(Intent.EXTRA_TEXT, app.eink.notes.format.TxtFormat.write(Spans.toDoc(edit.getText())));
                 startActivity(Intent.createChooser(s, "Share text"));
             } else Ui.confirm(this, "Delete document?", "This cannot be undone.", "Delete", () -> {
                 deleted = true;
@@ -554,8 +633,11 @@ public class EditorActivity extends InkActivity {
         if (deleted) return;
         Doc d = Spans.toDoc(edit.getText());
         // A document you opened and left empty is not kept.
-        if (d.plainText().trim().isEmpty()) NoteStore.delete(this, id);
-        else NoteStore.save(this, id, d);
+        if (d.plainText().trim().isEmpty() && !d.hasTable()) NoteStore.delete(this, id);
+        else {
+            NoteStore.save(this, id, d);
+            if (folder != null) { Folders.set(this, id, folder); folder = null; }
+        }
     }
 
     @Override protected void onSaveInstanceState(Bundle o) {

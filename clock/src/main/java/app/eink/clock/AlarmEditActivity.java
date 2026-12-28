@@ -30,7 +30,7 @@ public class AlarmEditActivity extends InkActivity {
     private final TextView[] dayBtns = new TextView[7];
     private EditText label;
     private LinearLayout col;
-    private View vibrateRow;
+    private View vibrateRow, fadeRow;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -90,6 +90,8 @@ public class AlarmEditActivity extends InkActivity {
         col.addView(row("Sound", "", this::pickSound), new LinearLayout.LayoutParams(-1, -2));
         vibrateRow = row("Vibrate", "", () -> { alarm.vibrate = !alarm.vibrate; refreshRows(); });
         col.addView(vibrateRow, new LinearLayout.LayoutParams(-1, -2));
+        fadeRow = row("Get louder gradually", "", () -> { alarm.fade = !alarm.fade; refreshRows(); });
+        col.addView(fadeRow, new LinearLayout.LayoutParams(-1, -2));
         col.addView(Ui.divider(this));
         if (alarm.id != 0) {
             col.addView(Ui.row(this, "Delete this alarm", null, () -> Ui.confirm(this, "Delete alarm?", "This cannot be undone.", "Delete", () -> {
@@ -123,6 +125,7 @@ public class AlarmEditActivity extends InkActivity {
     private void refreshRows() {
         setRowSub(col.findViewWithTag("Sound"), soundName());
         setRowSub(vibrateRow, alarm.vibrate ? "On" : "Off");
+        setRowSub(fadeRow, alarm.fade ? "On: starts quietly, full volume after 45 seconds" : "Off");
     }
 
     private void setRowSub(View row, String sub) {

@@ -25,6 +25,10 @@ final class Importer {
     private Importer() {}
 
     static Doc read(String name, String mime, InputStream in) throws IOException {
+        return readAny(name, mime, in).checksFromText();
+    }
+
+    private static Doc readAny(String name, String mime, InputStream in) throws IOException {
         byte[] all = readAll(in);
         String n = name == null ? "" : name.toLowerCase(Locale.ROOT);
         String m = mime == null ? "" : mime;

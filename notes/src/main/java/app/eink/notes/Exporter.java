@@ -49,7 +49,7 @@ final class Exporter {
     private static void pdf(Doc d, OutputStream out) throws IOException {
         final int pw = 595, ph = 842, margin = 57;
         int cw = pw - 2 * margin, chh = ph - 2 * margin;
-        SpannableStringBuilder text = Spans.toEditable(d, 24);
+        SpannableStringBuilder text = Spans.toEditable(d, 24, cw);
         TextPaint tp = new TextPaint(Paint.ANTI_ALIAS_FLAG);
         tp.setColor(0xFF000000);
         tp.setTextSize(Doc.BODY_PT);

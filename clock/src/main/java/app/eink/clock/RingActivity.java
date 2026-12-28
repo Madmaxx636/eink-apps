@@ -45,7 +45,8 @@ public class RingActivity extends InkActivity {
         TextView time = Ui.text(this, new SimpleDateFormat(h24 ? "HH:mm" : "h:mm a", Locale.getDefault()).format(new Date()), 64, true);
         time.setGravity(Gravity.CENTER);
         col.addView(time, new LinearLayout.LayoutParams(-1, -2));
-        TextView what = Ui.text(this, timer ? "Timer finished" : (label == null || label.isEmpty() ? "Alarm" : label), 26, false);
+        TextView what = Ui.text(this, timer ? (label == null || label.isEmpty() ? "Timer finished" : label + " is done")
+                : (label == null || label.isEmpty() ? "Alarm" : label), 26, false);
         what.setGravity(Gravity.CENTER);
         what.setPadding(0, p, 0, p * 2);
         col.addView(what, new LinearLayout.LayoutParams(-1, -2));

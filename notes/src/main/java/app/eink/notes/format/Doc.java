@@ -16,7 +16,7 @@ public final class Doc {
     public static final float[] HEADING = {1f, 1.8f, 1.4f, 1.15f};
 
     public static final int LEFT = 0, CENTER = 1, RIGHT = 2;
-    public static final String UL = "ul", OL = "ol";
+    public static final String UL = "ul", OL = "ol", TODO = "todo", DONE = "done";
 
     public static final class Run {
         public String text;
@@ -43,9 +43,11 @@ public final class Doc {
         public String list;     // null, UL or OL
         public int align;
         public final List<Run> runs = new ArrayList<>();
+        public List<List<String>> table;   // a table stands on its own: rows of cells, and no runs
 
         public String text() {
             StringBuilder b = new StringBuilder();
+            if (table != null) for (List<String> row : table) for (String cell : row) b.append(cell.replace('\n', ' ')).append(' ');
             for (Run r : runs) b.append(r.text);
             return b.toString();
         }
@@ -82,6 +84,50 @@ public final class Doc {
             b.append(paras.get(i).text());
         }
         return b.toString();
+    }
+
+    public boolean hasTable() {
+        for (Para p : paras) if (p.table != null) return true;
+        return false;
+    }
+
+    private static final String BOX = "\u2610 ", TICKED = "\u2611 ";
+
+    /** For file formats with no checklists of their own: each item becomes a line starting with a box, ticked or not. */
+    public Doc checksAsText() {
+        Doc out = new Doc();
+        for (Para p : paras) {
+            if (!TODO.equals(p.list) && !DONE.equals(p.list)) {
+                out.paras.add(p);
+                continue;
+            }
+            Para q = out.newPara();
+            q.align = p.align;
+            q.runs.add(new Run(TODO.equals(p.list) ? BOX : TICKED));
+            for (Run r : p.runs) q.runs.add(r.copyLook(r.text));
+        }
+        return out;
+    }
+
+    /** The other way round, after opening a file: lines that start with a box become checklist items again. */
+    public Doc checksFromText() {
+        String[][] marks = {{BOX, TODO}, {TICKED, DONE}, {"[ ] ", TODO}, {"[x] ", DONE}, {"- [ ] ", TODO}, {"- [x] ", DONE}};
+        for (Para p : paras) {
+            for (String[] m : marks) {
+                if (p.table != null || p.runs.isEmpty() || !p.text().startsWith(m[0])) continue;
+                p.list = m[1];
+                int cut = m[0].length();
+                while (cut > 0 && !p.runs.isEmpty()) {
+                    Run r = p.runs.get(0);
+                    int n = Math.min(cut, r.text.length());
+                    r.text = r.text.substring(n);
+                    cut -= n;
+                    if (r.text.isEmpty()) p.runs.remove(0);
+                }
+                break;
+            }
+        }
+        return this;
     }
 
     public static float snapSize(float ratio) {

@@ -61,7 +61,7 @@ public final class CalEvents {
         return out;
     }
 
-    private static long utcDayToLocal(long utc) {
+    public static long utcDayToLocal(long utc) {
         Calendar u = Calendar.getInstance(TimeZone.getTimeZone("UTC"));
         u.setTimeInMillis(utc);
         Calendar l = Calendar.getInstance();

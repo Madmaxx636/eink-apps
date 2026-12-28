@@ -28,6 +28,7 @@ final class AlarmStore {
                 x.days = o.optInt("d", 0);
                 x.enabled = o.optBoolean("on", true);
                 x.vibrate = o.optBoolean("v", true);
+                x.fade = o.optBoolean("f", false);
                 x.label = o.optString("l", "");
                 x.sound = o.optString("s", "");
                 out.add(x);
@@ -46,7 +47,7 @@ final class AlarmStore {
         JSONArray a = new JSONArray();
         try {
             for (Alarm x : list) a.put(new JSONObject().put("id", x.id).put("h", x.hour).put("m", x.minute).put("d", x.days)
-                    .put("on", x.enabled).put("v", x.vibrate).put("l", x.label).put("s", x.sound));
+                    .put("on", x.enabled).put("v", x.vibrate).put("f", x.fade).put("l", x.label).put("s", x.sound));
         } catch (JSONException ignored) {}
         InkPrefs.put(c, "alarms", a.toString());
     }

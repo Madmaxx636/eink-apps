@@ -53,10 +53,10 @@ public class FilesActivity extends InkActivity {
     private static final String[] TAB_NAMES = {"Files", "Recents", "Storage"};
 
     /** Copy and cut survive leaving the screen, so you can pick things up in one place and drop them in another. */
-    private static List<File> clip = new ArrayList<>();
+    static List<File> clip = new ArrayList<>();
     private static boolean clipCut;
     /** When the app was last on screen, to know when the PIN is needed again. */
-    private static long lastActive;
+    static long lastActive;
 
     private File root, cur;
     private String rootName = "Internal storage";
@@ -73,6 +73,7 @@ public class FilesActivity extends InkActivity {
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
+        if (b == null) emptyOldTrash();
         root = Environment.getExternalStorageDirectory();
         File start = startFolder(b);
         setLocation(start);
@@ -93,6 +94,18 @@ public class FilesActivity extends InkActivity {
         setScreen("Files", outer);
         upBtn = addBarButton("Up", this::goUp);
         moreBtn = addBarButton("More", this::more);
+    }
+
+    private void emptyOldTrash() {
+        final int days = InkPrefs.getInt(this, "trashDays", 30);
+        if (days <= 0) return;
+        final android.content.Context app = getApplicationContext();
+        new Thread(() -> {
+            try {
+                Trash.purgeOlderThan(Environment.getExternalStorageDirectory(), days * 86400000L);
+                for (Vol v : volumes(app)) Trash.purgeOlderThan(v.dir, days * 86400000L);
+            } catch (IOException ignored) {}
+        }).start();
     }
 
     /** Where to open: a home-screen shortcut's folder, the saved one, or the one chosen in Settings. */
@@ -249,7 +262,7 @@ public class FilesActivity extends InkActivity {
         TextView t = Ui.text(this, "Files needs access to all files on this device.", 18, false);
         t.setGravity(Gravity.CENTER);
         body.addView(t, new LinearLayout.LayoutParams(-1, -2));
-        TextView d = Ui.dimText(this, "Android asks you to turn this on in system settings. The app has no internet access, so nothing leaves the device.", 14);
+        TextView d = Ui.dimText(this, "Android asks you to turn this on in system settings. The app only uses the network for the shared folders you add yourself.", 14);
         d.setGravity(Gravity.CENTER);
         d.setPadding(0, p, 0, p);
         body.addView(d, new LinearLayout.LayoutParams(-1, -2));
@@ -444,6 +457,14 @@ public class FilesActivity extends InkActivity {
     }
 
     private void openFile(File f) {
+        if (ViewerActivity.handles(f) && InkPrefs.getBool(this, "viewer", true)) {
+            startActivity(new Intent(this, ViewerActivity.class).putExtra("path", f.getAbsolutePath()));
+            return;
+        }
+        openWith(f);
+    }
+
+    private void openWith(File f) {
         Intent i = new Intent(Intent.ACTION_VIEW).setDataAndType(FileShare.uriFor(f), FileOps.mime(f))
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         try { startActivity(Intent.createChooser(i, "Open with")); }
@@ -485,6 +506,7 @@ public class FilesActivity extends InkActivity {
         final PagedScroll mine = list;
         new Thread(() -> {
             final List<Library.Item> items = Library.recents(this, 100);
+            items.removeIf(x -> Trash.inTrash(x.file));
             runOnUiThread(() -> {
                 if (isDestroyed() || list != mine || tab != TAB_RECENTS) return;
                 list.setRows(itemRows(items, items.isEmpty() ? "Nothing recent found" : null));
@@ -587,6 +609,7 @@ public class FilesActivity extends InkActivity {
         toast("Finding the largest files…");
         new Thread(() -> {
             final List<Library.Item> items = Library.largest(this, 100);
+            items.removeIf(x -> Trash.inTrash(x.file));
             runOnUiThread(() -> {
                 if (isDestroyed()) return;
                 tab = TAB_RECENTS;                       // the same kind of list, so reuse it
@@ -605,7 +628,7 @@ public class FilesActivity extends InkActivity {
     // ---- places ----
 
     /** A mounted SD card or USB drive, with the name Android shows for it. */
-    private static final class Vol {
+    static final class Vol {
         final File dir;
         final String name;
 
@@ -613,7 +636,9 @@ public class FilesActivity extends InkActivity {
     }
 
     /** Removable storage, found through the storage service (reliable) with the old ways as backup. */
-    private List<Vol> volumes() {
+    private List<Vol> volumes() { return volumes(this); }
+
+    static List<Vol> volumes(Context context) {
         List<Vol> out = new ArrayList<>();
         java.util.Set<String> seen = new java.util.HashSet<>();
         File primary = Environment.getExternalStorageDirectory();
@@ -621,7 +646,7 @@ public class FilesActivity extends InkActivity {
             seen.add(primary.getCanonicalPath());
         } catch (IOException ignored) {}
         try {
-            android.os.storage.StorageManager sm = (android.os.storage.StorageManager) getSystemService(STORAGE_SERVICE);
+            android.os.storage.StorageManager sm = (android.os.storage.StorageManager) context.getSystemService(Context.STORAGE_SERVICE);
             for (android.os.storage.StorageVolume v : sm.getStorageVolumes()) {
                 if (v.isPrimary()) continue;
                 String st = v.getState();
@@ -631,11 +656,11 @@ public class FilesActivity extends InkActivity {
                 else try { dir = new File((String) v.getClass().getMethod("getPath").invoke(v)); } catch (Exception ignored) {}
                 if (dir == null) continue;
                 String canon = dir.getCanonicalPath();
-                if (seen.add(canon)) out.add(new Vol(dir, cardName(v.getDescription(this))));
+                if (seen.add(canon)) out.add(new Vol(dir, cardName(v.getDescription(context))));
             }
         } catch (Exception ignored) {}
         try {
-            for (File f : getExternalFilesDirs(null)) {
+            for (File f : context.getExternalFilesDirs(null)) {
                 if (f == null) continue;
                 String path = f.getAbsolutePath();
                 int i = path.indexOf("/Android/data");
@@ -660,6 +685,13 @@ public class FilesActivity extends InkActivity {
         String low = d.toLowerCase(Locale.ROOT);
         if (low.contains("sd") || low.contains("card") || low.contains("usb") || low.contains("drive")) return d;
         return "SD card · " + (d.isEmpty() ? "removable" : d);
+    }
+
+    /** The top of the storage a file is on, which is where its trash folder goes. */
+    static File volumeRoot(Context c, File f) {
+        String path = f.getAbsolutePath();
+        for (Vol v : volumes(c)) if (path.startsWith(v.dir.getAbsolutePath() + "/")) return v.dir;
+        return Environment.getExternalStorageDirectory();
     }
 
     private static long freeSpace(File f) {
@@ -701,8 +733,9 @@ public class FilesActivity extends InkActivity {
     private void more() {
         if (locked) return;
         if (tab != TAB_FILES) {
-            Ui.choose(this, "Menu", new String[]{"Refresh", "Settings"}, -1, i -> {
-                if (i == 0) refresh(); else startActivity(new Intent(this, FilesSettings.class));
+            Ui.choose(this, "Menu", new String[]{"Refresh", "Network shares", "Trash", "Settings"}, -1, i -> {
+                if (i == 0) refresh();
+                else startActivity(new Intent(this, i == 1 ? NetworkActivity.class : i == 2 ? TrashActivity.class : FilesSettings.class));
             });
             return;
         }
@@ -732,6 +765,8 @@ public class FilesActivity extends InkActivity {
             toast(FilesPrefs.isFavorite(this, cur) ? "Added to favorites" : "Removed from favorites");
         });
         items.add("Go to… (storage, favorites, folders)"); acts.add(this::places);
+        items.add("Network shares"); acts.add(() -> startActivity(new Intent(this, NetworkActivity.class)));
+        items.add("Trash"); acts.add(() -> startActivity(new Intent(this, TrashActivity.class)));
         items.add("Settings"); acts.add(() -> startActivity(new Intent(this, FilesSettings.class)));
         Ui.choose(this, "Menu", items.toArray(new String[0]), -1, i -> acts.get(i).run());
     }
@@ -746,8 +781,10 @@ public class FilesActivity extends InkActivity {
         boolean allFiles = true;
         for (File f : picked) if (f.isDirectory()) allFiles = false;
         if (allFiles) { items.add("Share"); acts.add(() -> share(picked)); }
+        if (picked.size() > 1) { items.add("Rename"); acts.add(() -> batchRename(picked)); }
         if (picked.size() == 1) {
             final File one = picked.get(0);
+            if (one.isFile()) { items.add("Open with another app"); acts.add(() -> { sel.clear(); refresh(); openWith(one); }); }
             items.add("Rename"); acts.add(() -> rename(one));
             items.add("Details"); acts.add(() -> details(one));
             items.add("Copy path"); acts.add(() -> copyPath(one));
@@ -852,11 +889,47 @@ public class FilesActivity extends InkActivity {
         });
     }
 
+    private boolean useTrash() { return InkPrefs.getBool(this, "trash", true); }
+
     private void delete(final List<File> files) {
-        final Runnable go = () -> work("Deleting", () -> { for (File f : files) FileOps.delete(f); });
+        boolean trash = useTrash();
+        for (File f : files) if (Trash.inTrash(f)) trash = false;       // deleting from the trash folder is for good
+        final boolean keep = trash;
+        final Runnable go = () -> work(keep ? "Moving to the trash" : "Deleting", () -> {
+            for (File f : files) {
+                if (keep) Trash.put(f, volumeRoot(this, f)); else FileOps.delete(f);
+            }
+        });
         if (!InkPrefs.getBool(this, "confirmDelete", true)) { go.run(); return; }
         String what = files.size() == 1 ? "\"" + files.get(0).getName() + "\"" : files.size() + " items";
-        Ui.confirm(this, "Delete?", what + " will be deleted for good. There is no trash.", "Delete", go);
+        Ui.confirm(this, keep ? "Move to trash?" : "Delete?",
+                what + (keep ? " can be restored from the trash (More → Trash)." : " will be deleted for good."), keep ? "Move" : "Delete", go);
+    }
+
+    private void batchRename(final List<File> files) {
+        final String[] how = {"Find and replace", "Add text to the start", "Add text to the end", "Number them"};
+        Ui.choose(this, "Rename " + files.size() + " items", how, -1, mode -> {
+            final EditText first = new EditText(this), second = new EditText(this);
+            first.setSingleLine(true);
+            second.setSingleLine(true);
+            first.setHint(mode == BatchRename.REPLACE ? "Find" : mode == BatchRename.NUMBER ? "Name before the number (optional)" : "Text to add");
+            second.setHint("Replace with");
+            LinearLayout box = new LinearLayout(this);
+            box.setOrientation(LinearLayout.VERTICAL);
+            int p = Display.dp(this, 16);
+            box.setPadding(p, p / 2, p, 0);
+            box.addView(first, new LinearLayout.LayoutParams(-1, -2));
+            if (mode == BatchRename.REPLACE) box.addView(second, new LinearLayout.LayoutParams(-1, -2));
+            Ui.dialog(this).setTitle(how[mode]).setView(box).setPositiveButton("Preview", (d, w) -> {
+                List<String> names = BatchRename.names(files, mode, first.getText().toString(), second.getText().toString());
+                String why = BatchRename.problem(files, names);
+                if (why != null) { toast(why); return; }
+                StringBuilder shown = new StringBuilder();
+                for (int i = 0; i < Math.min(8, files.size()); i++) shown.append(files.get(i).getName()).append("  →  ").append(names.get(i)).append('\n');
+                if (files.size() > 8) shown.append("and ").append(files.size() - 8).append(" more");
+                Ui.confirm(this, "Rename like this?", shown.toString(), "Rename", () -> work("Renaming", () -> BatchRename.apply(files, names)));
+            }).setNegativeButton("Cancel", null).show();
+        });
     }
 
     private void rename(final File f) {

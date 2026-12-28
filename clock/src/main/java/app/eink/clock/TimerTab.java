@@ -1,43 +1,42 @@
 package app.eink.clock;
 
+import android.text.InputType;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.NumberPicker;
 import android.widget.TextView;
 
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.List;
 import java.util.Locale;
 
 import app.eink.core.Display;
-import app.eink.core.InkPrefs;
+import app.eink.core.PagedScroll;
 import app.eink.core.Ui;
 
-/** A countdown that rings through the same alarm service, so it works with the screen off and the app closed. */
+/** Countdowns that ring through the same alarm service, so they work with the screen off and the app closed. */
 final class TimerTab extends Tab {
-    private LinearLayout body;
-    private TextView big, ends;
+    private PagedScroll list;
+    private final List<Timers.Countdown> timers = new ArrayList<>();
+    private final List<TextView> times = new ArrayList<>(), ends = new ArrayList<>();
+    private int drawn;
 
     TimerTab(ClockActivity a) { super(a); }
 
-    private long end() { return InkPrefs.sp(a).getLong("timerEnd", 0); }
-    private long left() { return InkPrefs.sp(a).getLong("timerLeft", 0); }      // time remaining while paused
-    private long total() { return InkPrefs.sp(a).getLong("timerTotal", 0); }
-    private boolean running() { return end() > System.currentTimeMillis(); }
-    private boolean paused() { return !running() && left() > 0; }
-
     @Override View build() {
-        body = new LinearLayout(a);
-        body.setOrientation(LinearLayout.VERTICAL);
-        int p = Display.dp(a, 14);
-        body.setPadding(p, p, p, p);
+        list = new PagedScroll(a);
         draw();
-        return body;
+        return list;
     }
 
     @Override void onShow() { draw(); }
+
+    @Override boolean onPage(int dir) { return list != null && list.turn(dir); }
 
     private static String fmt(long ms) {
         long s = (ms + 999) / 1000, h = s / 3600, m = s / 60 % 60;
@@ -45,62 +44,97 @@ final class TimerTab extends Tab {
     }
 
     private void draw() {
-        body.removeAllViews();
-        body.setGravity(Gravity.CENTER_HORIZONTAL);
+        timers.clear();
+        timers.addAll(Timers.all(a));
+        drawn = timers.size();
+        times.clear();
+        ends.clear();
+        List<View> rows = new ArrayList<>();
         int p = Display.dp(a, 12);
-        if (!running() && !paused()) { drawSetup(); return; }
 
-        big = Ui.text(a, "", 64, true);
-        big.setGravity(Gravity.CENTER);
-        big.setSingleLine(true);
-        big.setAutoSizeTextTypeUniformWithConfiguration(24, Math.round(Display.sp(a, 72)), 2, TypedValue.COMPLEX_UNIT_SP);
-        big.setPadding(0, p * 2, 0, p);
-        body.addView(big, new LinearLayout.LayoutParams(-1, -2));
-        ends = Ui.dimText(a, "", 16);
-        ends.setGravity(Gravity.CENTER);
-        body.addView(ends, new LinearLayout.LayoutParams(-1, -2));
-        if (!a.live()) {
-            TextView hint = Ui.dimText(a, "Live time is off. Tap the time to update it", 13);
-            hint.setGravity(Gravity.CENTER);
-            body.addView(hint, new LinearLayout.LayoutParams(-1, -2));
-            big.setOnClickListener(v -> tick());
+        for (final Timers.Countdown t : timers) {
+            LinearLayout card = new LinearLayout(a);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setPadding(p, Display.dp(a, 6), p, Display.dp(a, 8));
+            if (!t.name.isEmpty()) {
+                TextView n = Ui.text(a, t.name, 16, true);
+                n.setGravity(Gravity.CENTER);
+                card.addView(n, new LinearLayout.LayoutParams(-1, -2));
+            }
+            TextView big = Ui.text(a, "", timers.size() > 1 ? 40 : 60, true);
+            big.setGravity(Gravity.CENTER);
+            big.setSingleLine(true);
+            card.addView(big, new LinearLayout.LayoutParams(-1, -2));
+            TextView when = Ui.dimText(a, "", 14);
+            when.setGravity(Gravity.CENTER);
+            card.addView(when, new LinearLayout.LayoutParams(-1, -2));
+            if (!a.live()) big.setOnClickListener(v -> tick());
+            times.add(big);
+            ends.add(when);
+            LinearLayout btns = new LinearLayout(a);
+            btns.setPadding(0, Display.dp(a, 6), 0, 0);
+            btns.addView(Ui.button(a, t.running() ? "Pause" : "Resume", () -> {
+                if (t.running()) Timers.pause(a, t.id); else Timers.resume(a, t.id);
+                changed();
+            }), w());
+            btns.addView(Ui.button(a, "+1 min", () -> { Timers.add(a, t.id, 60000); changed(); }), w());
+            btns.addView(Ui.button(a, "Cancel", () -> { Timers.remove(a, t.id); changed(); }), w());
+            card.addView(btns, new LinearLayout.LayoutParams(-1, -2));
+            rows.add(card);
+            rows.add(Ui.divider(a));
         }
-        LinearLayout btns = new LinearLayout(a);
-        btns.setPadding(0, p * 2, 0, 0);
-        btns.addView(Ui.button(a, running() ? "Pause" : "Resume", running() ? this::pause : this::resume), w());
-        btns.addView(gap());
-        btns.addView(Ui.button(a, "+1 min", () -> add(60000)), w());
-        btns.addView(gap());
-        btns.addView(Ui.button(a, "Cancel", this::cancel), w());
-        body.addView(btns, new LinearLayout.LayoutParams(-1, -2));
+
+        TextView head = Ui.text(a, timers.isEmpty() ? "Start a timer" : "Start another", 18, true);
+        head.setGravity(Gravity.CENTER);
+        head.setPadding(0, p, 0, Display.dp(a, 6));
+        head.setTag(PagedScroll.KEEP_WITH_NEXT);
+        rows.add(head);
+
+        for (final Timers.Preset preset : Timers.presets(a)) {
+            TextView b = Ui.button(a, preset.name + "  ·  " + fmt(preset.ms), () -> start(preset.name, preset.ms));
+            b.setMinHeight(Display.dp(a, 48));
+            b.setOnLongClickListener(v -> {
+                Ui.confirm(a, "Delete preset?", preset.name, "Delete", () -> { Timers.preset(a, preset.name, 0); draw(); });
+                return true;
+            });
+            rows.add(inset(b));
+        }
+        int[] mins = {1, 3, 5, 10, 15, 30};
+        LinearLayout row = null;
+        for (int i = 0; i < mins.length; i++) {
+            if (i % 3 == 0) {
+                row = new LinearLayout(a);
+                row.setPadding(p, 0, p, Display.dp(a, 6));
+                rows.add(row);
+            }
+            final int m = mins[i];
+            TextView b = Ui.button(a, m + " min", () -> start("", m * 60000L));
+            b.setMinHeight(Display.dp(a, 52));
+            LinearLayout.LayoutParams lp = w();
+            lp.rightMargin = Display.dp(a, 4);
+            row.addView(b, lp);
+        }
+        TextView custom = Ui.button(a, "Set your own time", this::custom);
+        custom.setMinHeight(Display.dp(a, 52));
+        Ui.style(custom, true);
+        rows.add(inset(custom));
+        list.setRows(rows);
         tick();
+    }
+
+    private View inset(View v) {
+        LinearLayout l = new LinearLayout(a);
+        int p = Display.dp(a, 12);
+        l.setPadding(p, 0, p, Display.dp(a, 6));
+        l.addView(v, new LinearLayout.LayoutParams(-1, -2));
+        return l;
     }
 
     private LinearLayout.LayoutParams w() { return new LinearLayout.LayoutParams(0, -2, 1f); }
 
-    private View gap() { View v = new View(a); v.setLayoutParams(new LinearLayout.LayoutParams(Display.dp(a, 8), 1)); return v; }
-
-    private void drawSetup() {
-        int p = Display.dp(a, 12);
-        TextView t = Ui.text(a, "Start a timer", 20, true);
-        t.setGravity(Gravity.CENTER);
-        t.setPadding(0, p, 0, p);
-        body.addView(t, new LinearLayout.LayoutParams(-1, -2));
-        int[] mins = {1, 3, 5, 10, 15, 30};
-        LinearLayout row = null;
-        for (int i = 0; i < mins.length; i++) {
-            if (i % 3 == 0) { row = new LinearLayout(a); row.setPadding(0, 0, 0, Display.dp(a, 8)); body.addView(row, new LinearLayout.LayoutParams(-1, -2)); }
-            final int m = mins[i];
-            TextView b = Ui.button(a, m + " min", () -> start(m * 60000L));
-            b.setMinHeight(Display.dp(a, 56));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
-            lp.rightMargin = Display.dp(a, 6);
-            row.addView(b, lp);
-        }
-        TextView custom = Ui.button(a, "Set your own time", this::custom);
-        custom.setMinHeight(Display.dp(a, 56));
-        Ui.style(custom, true);
-        body.addView(custom, new LinearLayout.LayoutParams(-1, -2));
+    private void changed() {
+        draw();
+        a.rescheduleTicks();
     }
 
     private void custom() {
@@ -109,14 +143,27 @@ final class TimerTab extends Tab {
         final NumberPicker h = picker(0, 23, 0), m = picker(0, 59, 5), s = picker(0, 59, 0);
         for (NumberPicker np : new NumberPicker[]{h, m, s}) box.addView(np, new LinearLayout.LayoutParams(Display.dp(a, 72), -2));
         TextView l = Ui.dimText(a, "hours       minutes      seconds", 12);
+        final EditText name = new EditText(a);
+        name.setSingleLine(true);
+        name.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        name.setHint("Name (needed to save it)");
+        name.setTextSize(TypedValue.COMPLEX_UNIT_SP, Display.sp(a, 15));
         LinearLayout wrap = new LinearLayout(a);
         wrap.setOrientation(LinearLayout.VERTICAL);
         wrap.setGravity(Gravity.CENTER_HORIZONTAL);
+        int p = Display.dp(a, 16);
+        wrap.setPadding(p, 0, p, 0);
         wrap.addView(box);
         wrap.addView(l);
+        wrap.addView(name, new LinearLayout.LayoutParams(-1, -2));
         Ui.dialog(a).setTitle("Timer length").setView(wrap).setPositiveButton("Start", (d, w) -> {
             long ms = ((h.getValue() * 60L + m.getValue()) * 60 + s.getValue()) * 1000;
-            if (ms > 0) start(ms);
+            if (ms > 0) start(name.getText().toString().trim(), ms);
+        }).setNeutralButton("Save preset", (d, w) -> {
+            long ms = ((h.getValue() * 60L + m.getValue()) * 60 + s.getValue()) * 1000;
+            String n = name.getText().toString().trim();
+            if (ms > 0) Timers.preset(a, n.isEmpty() ? fmt(ms) : n, ms);
+            draw();
         }).setNegativeButton("Cancel", null).show();
     }
 
@@ -129,50 +176,33 @@ final class TimerTab extends Tab {
         return np;
     }
 
-    private void start(long ms) {
-        long end = System.currentTimeMillis() + ms;
-        InkPrefs.sp(a).edit().putLong("timerEnd", end).putLong("timerLeft", 0).putLong("timerTotal", ms).apply();
-        Scheduler.setTimer(a, end);
+    private void start(String name, long ms) {
+        Timers.start(a, name, ms);
         a.askNotifications();
-        draw();
-        a.rescheduleTicks();
-    }
-
-    private void pause() {
-        long remain = Math.max(1000, end() - System.currentTimeMillis());
-        Scheduler.cancelTimer(a);
-        InkPrefs.sp(a).edit().putLong("timerEnd", 0).putLong("timerLeft", remain).apply();
-        draw();
-    }
-
-    private void resume() {
-        start(left());
-    }
-
-    private void add(long ms) {
-        if (running()) start(end() - System.currentTimeMillis() + ms);
-        else { InkPrefs.sp(a).edit().putLong("timerLeft", left() + ms).apply(); draw(); }
-    }
-
-    private void cancel() {
-        Scheduler.cancelTimer(a);
-        InkPrefs.sp(a).edit().putLong("timerEnd", 0).putLong("timerLeft", 0).apply();
-        draw();
+        list.setPage(0);
+        changed();
     }
 
     @Override void tick() {
-        if (big == null) return;
-        if (!running() && !paused()) { draw(); return; }   // it finished while this screen was open
-        long remain = running() ? end() - System.currentTimeMillis() : left();
-        big.setText(fmt(remain));
-        ends.setText(running() ? "Rings at " + new SimpleDateFormat(a.is24() ? "HH:mm" : "h:mm a", Locale.getDefault()).format(new Date(end())) : "Paused");
+        if (list == null) return;
+        if (Timers.all(a).size() != drawn) { draw(); return; }   // one finished while this screen was open
+        long now = System.currentTimeMillis();
+        SimpleDateFormat at = new SimpleDateFormat(a.is24() ? "HH:mm" : "h:mm a", Locale.getDefault());
+        for (int i = 0; i < timers.size() && i < times.size(); i++) {
+            Timers.Countdown t = timers.get(i);
+            times.get(i).setText(fmt(t.remaining(now)));
+            ends.get(i).setText(!t.running() ? "Paused" : "Rings at " + at.format(new Date(t.end)) + (a.live() ? "" : ". Tap the time to update it"));
+        }
     }
 
     /** With live time on it counts every second. Off, it refreshes each minute, or when you tap. */
     @Override long nextTick() {
-        if (!running()) return -1;
-        long now = System.currentTimeMillis(), step = a.live() ? 1000 : 60000;
-        long t = step - now % step + 5;
-        return Math.min(t, Math.max(50, end() - now + 100));   // always wake right as it ends
+        long now = System.currentTimeMillis(), step = a.live() ? 1000 : 60000, soonest = -1;
+        for (Timers.Countdown t : Timers.all(a)) {
+            if (!t.running()) continue;
+            long until = Math.max(50, t.end - now + 100);          // always wake right as one ends
+            soonest = soonest < 0 ? until : Math.min(soonest, until);
+        }
+        return soonest < 0 ? -1 : Math.min(soonest, step - now % step + 5);
     }
 }

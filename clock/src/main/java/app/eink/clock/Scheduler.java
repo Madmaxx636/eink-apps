@@ -7,15 +7,13 @@ import android.content.Intent;
 
 import java.util.List;
 
-import app.eink.core.InkPrefs;
-
 /**
  * Sets and cancels the system alarms. Both alarms and the timer use AlarmManager.setAlarmClock, which
  * Android treats as an alarm clock: it fires on time even in Doze and needs no special permission.
  */
 final class Scheduler {
-    static final String ACTION_ALARM = "app.eink.clock.ALARM", ACTION_TIMER = "app.eink.clock.TIMER";
-    private static final int TIMER_CODE = 900000, SNOOZE_CODE = 910000;
+    static final String ACTION_ALARM = "app.eink.clock.ALARM", ACTION_TIMER = "app.eink.clock.TIMER", ACTION_BEDTIME = "app.eink.clock.BEDTIME";
+    private static final int TIMER_CODE = 900000, SNOOZE_CODE = 910000, BEDTIME_CODE = 920000;
 
     private Scheduler() {}
 
@@ -57,13 +55,28 @@ final class Scheduler {
     static void rescheduleAll(Context c) {
         List<Alarm> list = AlarmStore.all(c);
         for (Alarm a : list) schedule(c, a);
-        long end = InkPrefs.sp(c).getLong("timerEnd", 0);
-        if (end > System.currentTimeMillis()) setTimer(c, end);
+        for (Timers.Countdown t : Timers.all(c)) {
+            if (!t.running()) continue;
+            if (t.end > System.currentTimeMillis()) setTimer(c, t.id, t.end);
+            else Timers.remove(c, t.id);          // ran out while the phone was off
+        }
+        bedtime(c);
     }
 
-    static void setTimer(Context c, long endWall) {
-        set(c, endWall, ClockActivity.TAB_TIMER, fire(c, ACTION_TIMER, 0, TIMER_CODE, false));
+    static void setTimer(Context c, int id, long endWall) {
+        set(c, endWall, ClockActivity.TAB_TIMER, fire(c, ACTION_TIMER, id, TIMER_CODE + id, false));
     }
 
-    static void cancelTimer(Context c) { am(c).cancel(fire(c, ACTION_TIMER, 0, TIMER_CODE, false)); }
+    static void cancelTimer(Context c, int id) { am(c).cancel(fire(c, ACTION_TIMER, id, TIMER_CODE + id, false)); }
+
+    /** Sets or cancels the reminder. It is not an alarm clock, so it does not show as the next alarm. */
+    static void bedtime(Context c) {
+        PendingIntent pi = fire(c, ACTION_BEDTIME, 0, BEDTIME_CODE, false);
+        if (!Bedtime.on(c)) { am(c).cancel(pi); return; }
+        try {
+            am(c).setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, Bedtime.next(c), pi);
+        } catch (SecurityException e) {
+            am(c).setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, Bedtime.next(c), pi);
+        }
+    }
 }

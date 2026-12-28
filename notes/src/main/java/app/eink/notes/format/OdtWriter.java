@@ -12,6 +12,7 @@ import java.util.zip.ZipOutputStream;
 /** Writes an OpenDocument text (.odt) file, the format LibreOffice and OpenOffice use. */
 public final class OdtWriter {
     private static final String NS = "xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" "
+            + "xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\" "
             + "xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" "
             + "xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" "
             + "xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" ";
@@ -64,7 +65,23 @@ public final class OdtWriter {
         StringBuilder body = new StringBuilder();
         boolean inList = false;
         String listKind = null;
-        for (Doc.Para p : d.paras) {
+        int tables = 0;
+        for (Doc.Para p : d.checksAsText().paras) {
+            if (p.table != null) {
+                if (inList) { body.append("</text:list>"); inList = false; }
+                int columns = 1;
+                for (java.util.List<String> row : p.table) columns = Math.max(columns, row.size());
+                body.append("<table:table table:name=\"Table").append(++tables).append("\"><table:table-column table:number-columns-repeated=\"")
+                        .append(columns).append("\"/>");
+                for (java.util.List<String> row : p.table) {
+                    body.append("<table:table-row>");
+                    for (int x = 0; x < columns; x++) body.append("<table:table-cell office:value-type=\"string\"><text:p>")
+                            .append(text(x < row.size() ? row.get(x) : "")).append("</text:p></table:table-cell>");
+                    body.append("</table:table-row>");
+                }
+                body.append("</table:table>");
+                continue;
+            }
             if (inList && !p.list2eq(listKind)) { body.append("</text:list>"); inList = false; }
             if (p.list != null && !inList) {
                 body.append("<text:list text:style-name=\"").append(Doc.UL.equals(p.list) ? "LUL" : "LOL").append("\">");

@@ -196,6 +196,7 @@ final class FileOps {
         if (kids == null) return;
         Arrays.sort(kids, (a, b) -> a.getName().compareToIgnoreCase(b.getName()));
         for (File k : kids) {
+            if (k.getName().equals(Trash.DIR)) continue;
             if (out.size() >= cap) return;
             if (!hidden && k.getName().startsWith(".")) continue;
             if (k.getName().toLowerCase(Locale.ROOT).contains(q)) out.add(k);
