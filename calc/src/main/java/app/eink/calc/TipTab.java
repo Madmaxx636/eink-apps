@@ -8,7 +8,6 @@ import android.view.Gravity;
 import android.view.View;
 import android.widget.EditText;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
 
 import java.text.NumberFormat;
@@ -37,12 +36,10 @@ final class TipTab extends Tab {
         people = InkPrefs.getInt(a, "tipPeople", 1);
         rounding = InkPrefs.getInt(a, "tipRound", 0);
 
-        ScrollView sv = new ScrollView(a);
         LinearLayout col = new LinearLayout(a);
         col.setOrientation(LinearLayout.VERTICAL);
         int p = Display.dp(a, 12);
-        col.setPadding(p, p / 2, p, p);
-        sv.addView(col, new ScrollView.LayoutParams(-1, -2));
+        col.setPadding(p, p / 2, p, 0);
 
         col.addView(Ui.dimText(a, "Bill", 13));
         bill = new EditText(a);
@@ -98,14 +95,16 @@ final class TipTab extends Tab {
         }
         col.addView(rr, new LinearLayout.LayoutParams(-1, -2));
 
-        col.addView(Ui.divider(a), top(14));
+        LinearLayout.LayoutParams line = new LinearLayout.LayoutParams(-1, Display.line(a));
+        line.topMargin = Display.dp(a, 14);
+        col.addView(Ui.divider(a), line);
         tipOut = line(col, "Tip");
         totalOut = line(col, "Total");
         eachOut = line(col, "Each person pays");
         tipEachOut = line(col, "Tip per person");
         styles();
         compute();
-        return sv;
+        return paged(col, 2);
     }
 
     private LinearLayout.LayoutParams top(int dp) {

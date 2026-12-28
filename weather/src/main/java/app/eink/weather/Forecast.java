@@ -22,6 +22,7 @@ final class Forecast {
     double temp, feels, humidity, dew, gust, wind, windDir, precipNow, pressure, visibility, cloud;
     int code;
     boolean isDay;
+    String today = "";                 // the date at the place now, "2026-12-28"
     String time;                       // "2026-11-12T14:15" at the place
     String windUnit = "", precipUnit = "", pressureUnit = "hPa";
 
@@ -78,8 +79,8 @@ final class Forecast {
         f.visibility = num(c, "visibility");
         f.cloud = num(c, "cloud_cover");
         if (cu != null) {
-            f.windUnit = cu.optString("wind_speed_10m", "");
-            f.precipUnit = cu.optString("precipitation", "");
+            f.windUnit = cu.optString("wind_speed_10m", "").replace("mp/h", "mph");
+            f.precipUnit = cu.optString("precipitation", "").replace("inch", "in");
             f.pressureUnit = cu.optString("pressure_msl", "hPa");
         }
 
@@ -111,7 +112,14 @@ final class Forecast {
         f.aDir = nums(h, "wind_direction_10m"); f.aUv = nums(h, "uv_index"); f.aHum = nums(h, "relative_humidity_2m");
         f.aDew = nums(h, "dew_point_2m"); f.aPress = nums(h, "pressure_msl"); f.aCloud = nums(h, "cloud_cover");
         f.aVis = nums(h, "visibility"); f.aSnow = nums(h, "snowfall");
-        String nowHour = f.time.substring(0, 13) + ":00";
+        // The hours ahead are counted from the clock, at the place, so an older saved forecast does not show hours gone by.
+        if (o.has("utc_offset_seconds")) {
+            SimpleDateFormat there = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm", Locale.ROOT);
+            there.setTimeZone(TimeZone.getTimeZone("UTC"));
+            f.today = there.format(new java.util.Date(System.currentTimeMillis() + o.optInt("utc_offset_seconds") * 1000L));
+        } else f.today = f.time;
+        String nowHour = f.today.substring(0, 13) + ":00";
+        f.today = f.today.substring(0, 10);
         int start = 0;
         while (start < ht.length() && ht.getString(start).compareTo(nowHour) < 0) start++;
         int n = Math.min(36, ht.length() - start);

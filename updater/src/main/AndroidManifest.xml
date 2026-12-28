@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Only the auto-updating builds carry these. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
+
+    <application>
+        <!-- Not a real provider: Android creates it as the app starts, which is how the updater gets going. -->
+        <provider
+            android:name="app.eink.updater.UpdaterInit"
+            android:authorities="${applicationId}.updater"
+            android:exported="false" />
+        <receiver android:name="app.eink.updater.InstallReceiver" android:exported="false" />
+    </application>
+</manifest>

@@ -78,10 +78,10 @@ public class AlarmEditActivity extends InkActivity {
         col.addView(Ui.dimText(this, "Label", 14), margin(8, 2));
         label = new EditText(this);
         label.setSingleLine(true);
-        label.setHint("Alarm");
+        label.setHint("Name (optional)");
         label.setText(alarm.label);
         label.setTextColor(Display.fg(this));
-        label.setHintTextColor(Display.dim(this));
+        label.setHintTextColor(0xFF777777);   // grey even on e-ink, so it does not read as typed text
         label.setTextSize(TypedValue.COMPLEX_UNIT_SP, Display.sp(this, 17));
         col.addView(label, new LinearLayout.LayoutParams(-1, -2));
 

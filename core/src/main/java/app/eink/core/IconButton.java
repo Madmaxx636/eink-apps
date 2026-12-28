@@ -85,8 +85,18 @@ public final class IconButton extends TextView {
         StateListDrawable d = new StateListDrawable();
         d.addState(new int[]{android.R.attr.state_pressed}, background(c, style, pressedFilled, false, fg, bg, sw));
         d.addState(new int[]{}, background(c, style, filled, on, fg, bg, sw));
-        setBackground(d);
         int normalText = filled ? bg : fg, pressedText = pressedFilled ? bg : fg;
+        if (Display.isNatural(c)) {
+            // Real keys, whatever the button style: a switched-on one stays pushed in.
+            Skin skin = Skin.of(c);
+            d = new StateListDrawable();
+            d.addState(new int[]{android.R.attr.state_pressed}, skin.button(c, label, true));
+            d.addState(new int[]{}, skin.button(c, label, on));
+            normalText = pressedText = skin.textOn(label);
+        }
+        int pl = getPaddingLeft(), pt = getPaddingTop(), pr = getPaddingRight(), pb = getPaddingBottom();
+        setBackground(d);
+        setPadding(pl, pt, pr, pb);
         setTextColor(new ColorStateList(new int[][]{{android.R.attr.state_pressed}, {}}, new int[]{pressedText, normalText}));
 
         String icon = iconName();
@@ -102,6 +112,18 @@ public final class IconButton extends TextView {
         if (vertical) setCompoundDrawablesRelative(null, g, null, null);
         else setCompoundDrawablesRelative(g, null, null, null);
         setCompoundDrawablePadding(textShown ? Display.dp(c, vertical ? 2 : 7) : 0);
+    }
+
+    /** Keeps the icon next to its words on a wide button, instead of stuck to the left edge. */
+    @Override protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+        super.onLayout(changed, left, top, right, bottom);
+        Drawable icon = getCompoundDrawablesRelative()[0];
+        if (icon == null || vertical || getText().length() == 0) return;
+        int w = icon.getBounds().width();
+        float free = getWidth() - getCompoundPaddingLeft() - getCompoundPaddingRight()
+                - getPaint().measureText(getText().toString());
+        int shift = Math.max(0, (int) (free / 2));
+        if (icon.getBounds().left != shift) icon.setBounds(shift, 0, shift + w, icon.getBounds().height());
     }
 
     private Drawable background(Context c, String style, boolean filled, boolean thick, int fg, int bg, int sw) {

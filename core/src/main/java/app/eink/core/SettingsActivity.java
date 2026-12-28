@@ -8,6 +8,10 @@ import java.util.Arrays;
 
 /** Settings every app shares. An app with its own settings subclasses this and adds rows in extraRows(). */
 public class SettingsActivity extends InkActivity {
+    /** Rows that only some builds have, such as the updating ones. Set before any screen opens. */
+    public interface Extra { java.util.List<View> rows(android.app.Activity a, Runnable redraw); }
+    public static Extra extra;
+
     private PagedScroll pages;
     private final java.util.List<View> rows = new java.util.ArrayList<>();
 
@@ -15,6 +19,7 @@ public class SettingsActivity extends InkActivity {
         super.onCreate(b);
         pages = new PagedScroll(this);     // pages on e-ink, so swipes and the page buttons work here too
         setScreen("Settings", pages);
+        if (b != null) pages.setPage(b.getInt("page"));      // changing a setting rebuilds the screen; stay on the page
         addBarButton("Back", this::finish);
         build();
     }
@@ -30,6 +35,11 @@ public class SettingsActivity extends InkActivity {
     }
 
     @Override protected boolean onPage(int dir) { return pages.turn(dir); }
+
+    @Override protected void onSaveInstanceState(Bundle o) {
+        super.onSaveInstanceState(o);
+        o.putInt("page", pages.getPage());
+    }
 
     /** An app's own Settings stay behind its lock, if it has one. */
     @Override protected boolean usesAppLock() { return true; }
@@ -155,21 +165,11 @@ public class SettingsActivity extends InkActivity {
             recreate();
         }));
 
-        final String[] modes = {"auto", "eink", "normal"};
-        String reason = Display.detectReason();
-        final String[] modeNames = {"Automatic (guess: " + (reason.isEmpty() ? "normal, nothing in the name says e-ink" : "e-ink, " + reason) + ")",
-                "E-ink: black and white, pages, no animation", "Normal screen"};
-        String cur = InkPrefs.getStr(this, InkPrefs.MODE, "auto");
-        int ci = Math.max(0, Arrays.asList(modes).indexOf(cur));
-        add(Ui.row(this, "Screen type", (ci == 0 ? "Automatic: " + (reason.isEmpty() ? "normal" : "e-ink") : modeNames[ci]) + "\nThis device: " + Display.describeDevice(), () ->
-                Ui.choose(this, "Screen type", modeNames, ci, i -> { InkPrefs.put(this, InkPrefs.MODE, modes[i]); build(); recreate(); })));
-
-        final String[] themes = {"light", "dark", "system"};
-        final String[] themeNames = {"Light", "Dark", "Follow the system"};
-        String th = InkPrefs.getStr(this, InkPrefs.THEME, Display.isEink(this) ? "light" : "system");
-        int ti = Math.max(0, Arrays.asList(themes).indexOf(th));
-        add(Ui.row(this, "Theme", themeNames[ti], () ->
-                Ui.choose(this, "Theme", themeNames, ti, i -> { InkPrefs.put(this, InkPrefs.THEME, themes[i]); recreate(); })));
+        final String reason = Display.detectReason();
+        final int look = Themes.current(this);
+        add(Ui.row(this, "Theme", Themes.NAMES[look] + "\nThis device: " + Display.describeDevice()
+                + (reason.isEmpty() ? "" : " (looks like e-ink)"), () ->
+                Ui.choose(this, "Theme", Themes.NAMES, look, i -> { Themes.apply(this, i); recreate(); })));
 
         final int[] scales = {80, 100, 120, 150, 180, 220};
         final String[] scaleNames = {"Small (80%)", "Normal (100%)", "Large (120%)", "Larger (150%)", "Big (180%)", "Biggest (220%)"};
@@ -212,6 +212,7 @@ public class SettingsActivity extends InkActivity {
             InkPrefs.put(this, InkPrefs.VOLKEYS, !InkPrefs.getBool(this, InkPrefs.VOLKEYS, false));
             build();
         }));
+        if (extra != null) for (View v : extra.rows(this, this::build)) add(v);
         add(Ui.row(this, "About", appName() + " " + version() + "\nFor e-ink screens, black and white or colour, and for normal screens.", this::showAbout));
         pages.setRows(new java.util.ArrayList<>(rows));
     }

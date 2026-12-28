@@ -77,6 +77,9 @@ public class PagedScroll extends LinearLayout {
         }
     }
 
+    /** Give a row this tag (a section heading) so it never ends a page on its own. */
+    public static final String KEEP_WITH_NEXT = "keepWithNext";
+
     private final boolean paged;
     private final List<View> rows = new ArrayList<>();
     private final int spacer, maxGap;
@@ -93,6 +96,7 @@ public class PagedScroll extends LinearLayout {
     private String mode;                       // full, number or hidden
     private List<Paging.Page> pages = new ArrayList<>();
     private int[] heights = new int[0];
+    private boolean[] keep = new boolean[0];
     private int pageH, page, lastW = -1, lastH = -1;
     private boolean dirty = true, rebuildQueued;
 
@@ -153,23 +157,35 @@ public class PagedScroll extends LinearLayout {
         if (!top) addView(pageBar, new LayoutParams(-1, -2));
     }
 
-    /** Replace everything with new rows and go back to the first page. */
+    /**
+     * Replace everything with new rows. The list stays where it was (switching an alarm off on page 3 must not jump
+     * to page 1); call setPage(0) first when the new rows are a different list.
+     */
     public void setRows(List<View> newRows) {
         rows.clear();
         rows.addAll(newRows);
-        page = 0;
         if (!paged) {
             column.removeAllViews();
             for (View v : rows) {
                 ViewGroup.LayoutParams own = v.getLayoutParams();
                 column.addView(v, own instanceof LinearLayout.LayoutParams ? own : new LayoutParams(-1, -2));
             }
-            scroll.scrollTo(0, 0);
             return;
         }
         host.removeAllViews();
         dirty = true;
         requestLayout();
+    }
+
+    /** Where the list is: the page on e-ink, the scroll offset on a normal screen. Give it back to setPage(). */
+    public int getPage() { return paged ? page : scroll.getScrollY(); }
+
+    public void setPage(int where) {
+        if (paged) {
+            page = Math.max(0, where);
+            dirty = true;
+            requestLayout();
+        } else scroll.post(() -> scroll.scrollTo(0, where));
     }
 
     @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
@@ -196,10 +212,14 @@ public class PagedScroll extends LinearLayout {
         dirty = false;
         int n = rows.size();
         heights = new int[n];
-        for (int i = 0; i < n; i++) heights[i] = rowHeight(rows.get(i), w);
+        keep = new boolean[n];
+        for (int i = 0; i < n; i++) {
+            heights[i] = rowHeight(rows.get(i), w);
+            keep[i] = KEEP_WITH_NEXT.equals(rows.get(i).getTag());
+        }
 
         // Do the rows fit on one screen? If not, the strip takes room and the pages are planned for what is left.
-        boolean needBar = Paging.plan(heights, totalH, spacer).size() > 1 && !mode.equals("hidden");
+        boolean needBar = Paging.plan(heights, keep, totalH, spacer).size() > 1 && !mode.equals("hidden");
         int barH = 0;
         if (needBar) {
             pageBar.off = false;
@@ -209,7 +229,7 @@ public class PagedScroll extends LinearLayout {
         boolean wasOff = pageBar.off;
         pageBar.off = !needBar;
         pageH = totalH - barH;
-        pages = Paging.plan(heights, pageH, spacer);
+        pages = Paging.plan(heights, keep, pageH, spacer);
         page = Math.max(0, Math.min(page, Math.max(0, pages.size() - 1)));
         show();
         refreshBar();

@@ -81,6 +81,13 @@ final class CalcTab extends Tab {
         resultView.setGravity(Gravity.END);
         resultView.setMaxLines(1);
         resultView.setAutoSizeTextTypeUniformWithConfiguration(14, Math.round(Display.sp(a, 44)), 2, TypedValue.COMPLEX_UNIT_SP);
+        if (Display.isNatural(a)) {
+            disp.setBackground(app.eink.core.Skin.lcd(a));
+            disp.setPadding(Display.dp(a, 10), Display.dp(a, 6), Display.dp(a, 10), Display.dp(a, 6));
+            exprView.setTextColor(app.eink.core.Skin.LCD_TEXT);
+            resultView.setTextColor(app.eink.core.Skin.LCD_TEXT);
+            resultView.setTypeface(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD);
+        }
         disp.addView(exprView, new LinearLayout.LayoutParams(-1, -2));
         disp.addView(resultView, new LinearLayout.LayoutParams(-1, 0, 1f));
         disp.setOnLongClickListener(v -> { copy(); return true; });
@@ -141,6 +148,9 @@ final class CalcTab extends Tab {
         while (open-- > 0) b.append(')');
         return b.toString();
     }
+
+    /** A key from a physical keyboard, named as on the keypad. */
+    void type(String key) { if (memView != null) press(key); }
 
     private void press(String k) {
         // After "=" a digit starts fresh; an operator or a postfix key carries on from the answer.

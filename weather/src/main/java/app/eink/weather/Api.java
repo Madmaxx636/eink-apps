@@ -25,7 +25,11 @@ final class Api {
             this.name = name; this.region = region; this.country = country; this.cc = cc; this.lat = lat; this.lon = lon;
         }
 
-        boolean isUs() { return "US".equalsIgnoreCase(cc) || (country != null && country.startsWith("United States")); }
+        boolean isUs() {
+            if ("US".equalsIgnoreCase(cc) || (country != null && country.startsWith("United States"))) return true;
+            // A position whose name could not be looked up: go by the map. The warning service ignores places outside the US.
+            return (cc == null || cc.isEmpty()) && (country == null || country.isEmpty()) && lat > 24 && lat < 50 && lon > -125 && lon < -66;
+        }
 
         String label() {
             StringBuilder b = new StringBuilder(name);
@@ -59,6 +63,12 @@ final class Api {
         return out;
     }
 
+    /** The town at a position, from OpenStreetMap. Only used when the phone cannot name a place itself. */
+    static String reverse(double lat, double lon) throws IOException {
+        return get("https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=10&lat=" + lat + "&lon=" + lon
+                + "&accept-language=" + Locale.getDefault().getLanguage());
+    }
+
     /** Returns the raw forecast JSON, so it can be cached and shown again offline. */
     static String forecast(Place p, boolean imperial) throws IOException {
         return get("https://api.open-meteo.com/v1/forecast?latitude=" + p.lat + "&longitude=" + p.lon
@@ -84,7 +94,7 @@ final class Api {
         return get("https://api.weather.gov/alerts/active?point=" + String.format(Locale.ROOT, "%.4f,%.4f", p.lat, p.lon));
     }
 
-    private static String get(String url) throws IOException {
+    static String get(String url) throws IOException {
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         c.setConnectTimeout(10000);
         c.setReadTimeout(15000);

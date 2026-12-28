@@ -58,7 +58,13 @@ public final class Display {
         return detectedEink();
     }
 
+    /** The look that imitates the real object. Never on e-ink, which needs plain black and white. */
+    public static boolean isNatural(Context c) {
+        return !isEink(c) && "natural".equals(InkPrefs.getStr(c, InkPrefs.THEME, "system"));
+    }
+
     public static boolean isDark(Context c) {
+        if (isNatural(c)) return Skin.of(c).dark;
         String t = InkPrefs.getStr(c, InkPrefs.THEME, isEink(c) ? "light" : "system");
         if (t.equals("dark")) return true;
         if (t.equals("light")) return false;
@@ -68,11 +74,13 @@ public final class Display {
 
     /** E-ink gets pure black and white: grays are dithered and slow to settle. */
     public static int bg(Context c) {
+        if (isNatural(c)) return Skin.of(c).bg;
         boolean e = isEink(c);
         return isDark(c) ? (e ? 0xFF000000 : 0xFF121212) : 0xFFFFFFFF;
     }
 
     public static int fg(Context c) {
+        if (isNatural(c)) return Skin.of(c).fg;
         boolean e = isEink(c);
         return isDark(c) ? (e ? 0xFFFFFFFF : 0xFFEDEDED) : (e ? 0xFF000000 : 0xFF111111);
     }
@@ -80,11 +88,13 @@ public final class Display {
     /** Secondary text. On e-ink it stays full strength; only the size and weight tell it apart. */
     public static int dim(Context c) {
         if (isEink(c)) return fg(c);
+        if (isNatural(c)) return Skin.of(c).dim;
         return isDark(c) ? 0xFF9A9A9A : 0xFF666666;
     }
 
     public static int accent(Context c) {
         if (isEink(c)) return fg(c);
+        if (isNatural(c)) return Skin.of(c).accent;
         return isDark(c) ? 0xFF8AB4F8 : 0xFF1A5FB4;
     }
 

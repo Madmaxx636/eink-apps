@@ -92,6 +92,9 @@ final class Spans {
     static SpannableStringBuilder toEditable(Doc d, int listMargin) {
         SpannableStringBuilder sb = new SpannableStringBuilder();
         List<PA> paras = new ArrayList<>();
+        // Formatting is attached only after all the text is in: a span that grows at its end (so that typing
+        // continues in bold) would also swallow everything appended after it while the document loads.
+        List<Object[]> looks = new ArrayList<>();
         for (int i = 0; i < d.paras.size(); i++) {
             Doc.Para p = d.paras.get(i);
             PA a = new PA();
@@ -101,12 +104,12 @@ final class Spans {
                 sb.append(r.text.replace('\n', ' '));
                 int re = sb.length();
                 if (re == rs) continue;
-                if (r.bold) sb.setSpan(new StyleSpan(Typeface.BOLD), rs, re, Spanned.SPAN_EXCLUSIVE_INCLUSIVE);
-                if (r.italic) sb.setSpan(new StyleSpan(Typeface.ITALIC), rs, re, Spanned.SPAN_EXCLUSIVE_INCLUSIVE);
-                if (r.underline) sb.setSpan(new UnderlineSpan(), rs, re, Spanned.SPAN_EXCLUSIVE_INCLUSIVE);
-                if (r.strike) sb.setSpan(new StrikethroughSpan(), rs, re, Spanned.SPAN_EXCLUSIVE_INCLUSIVE);
-                if (r.size != 1f) sb.setSpan(new RelativeSizeSpan(r.size), rs, re, Spanned.SPAN_EXCLUSIVE_INCLUSIVE);
-                if (r.family != null) sb.setSpan(new TypefaceSpan(r.family), rs, re, Spanned.SPAN_EXCLUSIVE_INCLUSIVE);
+                if (r.bold) looks.add(new Object[]{new StyleSpan(Typeface.BOLD), rs, re});
+                if (r.italic) looks.add(new Object[]{new StyleSpan(Typeface.ITALIC), rs, re});
+                if (r.underline) looks.add(new Object[]{new UnderlineSpan(), rs, re});
+                if (r.strike) looks.add(new Object[]{new StrikethroughSpan(), rs, re});
+                if (r.size != 1f) looks.add(new Object[]{new RelativeSizeSpan(r.size), rs, re});
+                if (r.family != null) looks.add(new Object[]{new TypefaceSpan(r.family), rs, re});
             }
             if (i < d.paras.size() - 1) sb.append('\n');
             a.e = sb.length();
@@ -115,6 +118,7 @@ final class Spans {
             a.align = p.align;
             paras.add(a);
         }
+        for (Object[] l : looks) sb.setSpan(l[0], (int) l[1], (int) l[2], Spanned.SPAN_EXCLUSIVE_INCLUSIVE);
         writeParas(sb, paras, listMargin);
         return sb;
     }

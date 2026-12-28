@@ -30,6 +30,14 @@ final class AnalogView extends View {
     @Override protected void onDraw(Canvas cv) {
         float r = Math.min(getWidth(), getHeight()) / 2f, cx = getWidth() / 2f, cy = getHeight() / 2f;
         int fg = Display.fg(getContext());
+        if (Display.isNatural(getContext())) {
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(0xFFC9A24F);
+            cv.drawCircle(cx, cy, r, p);
+            p.setColor(0xFFFBF4E0);
+            cv.drawCircle(cx, cy, r * 0.92f, p);
+            fg = 0xFF2A1A0C;
+        }
         p.setColor(fg);
         p.setStyle(Paint.Style.STROKE);
         p.setStrokeWidth(r * 0.04f);

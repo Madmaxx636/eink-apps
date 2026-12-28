@@ -41,15 +41,15 @@ public class DayActivity extends InkActivity {
         pages = new PagedScroll(this);
         setScreen(title(), pages);
         addBarButton("Back", this::finish);
-        addBarButton("Next day", () -> go(1));
-        addBarButton("Prev", () -> go(-1));
+        addBarButton("Earlier", () -> go(-1));
+        addBarButton("Later", () -> go(1));
         pages.setRows(rows());
     }
 
     private String title() {
         try {
             Date d = new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).parse(f.dDate[day]);
-            return day == 0 ? "Today" : new SimpleDateFormat("EEEE d MMM", Locale.getDefault()).format(d);
+            return f.dDate[day].equals(f.today) ? "Today" : new SimpleDateFormat("EEEE d MMM", Locale.getDefault()).format(d);
         } catch (ParseException e) {
             return f.dDate[day];
         }
@@ -110,6 +110,7 @@ public class DayActivity extends InkActivity {
         pad(t, 14, 3);
         l.addView(t);
         l.addView(Ui.divider(this));
+        l.setTag(PagedScroll.KEEP_WITH_NEXT);
         return l;
     }
 
@@ -206,6 +207,7 @@ public class DayActivity extends InkActivity {
             TextView t = header ? Ui.dimText(this, c[k], 12) : Ui.text(this, c[k], 13, k == 0);
             t.setSingleLine(true);
             t.setGravity(k == 0 || k == 2 ? Gravity.START : Gravity.END);
+            if (k == 2) t.setPadding(Display.dp(this, 10), 0, 0, 0);    // keeps the sky word off the temperature
             r.addView(t, new LinearLayout.LayoutParams(0, -2, w[k]));
         }
         return r;

@@ -19,6 +19,9 @@ public abstract class InkActivity extends Activity {
     private boolean bottom;
     private int themeStamp;
 
+    /** Long jobs in progress, such as copying files. The app must not be restarted while this is above zero. */
+    public static final java.util.concurrent.atomic.AtomicInteger working = new java.util.concurrent.atomic.AtomicInteger();
+
     /** Fingerprint of settings that change how the screen looks; used to redraw after Settings. */
     private int stamp() {
         return InkPrefs.sp(this).getAll().toString().hashCode() * 31 + (Display.isEink(this) ? 1 : 0);
@@ -28,17 +31,20 @@ public abstract class InkActivity extends Activity {
         setTheme(R.style.InkTheme);
         int bg = Display.bg(this), fg = Display.fg(this);
         getWindow().getDecorView().setBackgroundColor(bg);
-        getWindow().setStatusBarColor(bg);
+        final Skin skin = Display.isNatural(this) ? Skin.of(this) : null;
+        getWindow().setStatusBarColor(skin != null ? skin.header : bg);
         getWindow().setNavigationBarColor(bg);
         int flags = getWindow().getDecorView().getSystemUiVisibility();
         boolean light = !Display.isDark(this);
         flags = light ? (flags | View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR)
                 : (flags & ~(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR));
+        if (skin != null && android.graphics.Color.luminance(skin.header) < 0.4f) flags &= ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
         getWindow().getDecorView().setSystemUiVisibility(flags);
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(bg);
+        if (skin != null) root.setBackground(skin.page(this));
         boolean compact = Display.compact(this);
         int p = Display.dp(this, compact ? 6 : 8);
         bottom = "bottom".equals(InkPrefs.getStr(this, InkPrefs.BAR_POS, "top"));
@@ -52,6 +58,12 @@ public abstract class InkActivity extends Activity {
         t.setEllipsize(android.text.TextUtils.TruncateAt.END);
         t.setPadding(p, bottom ? p / 2 : 0, p, bottom ? p / 2 : 0);
         titleRow.addView(t, new LinearLayout.LayoutParams(0, -2, 1f));
+        if (skin != null) {
+            t.setTypeface(skin.titleFace());
+            t.setTextColor(skin.headerText);
+            titleRow.setBackground(skin.header(this));
+            titleRow.setPadding(p, p + (skin.deco == Skin.Deco.RINGS ? Display.dp(this, 8) : 0), p, p);
+        }
         root.addView(titleRow, new LinearLayout.LayoutParams(-1, -2));
         root.addView(Ui.divider(this));
         root.addView(body, new LinearLayout.LayoutParams(-1, 0, 1f));
@@ -61,6 +73,7 @@ public abstract class InkActivity extends Activity {
             actionBar.setOrientation(LinearLayout.HORIZONTAL);
             actionBar.setGravity(android.view.Gravity.CENTER);
             actionBar.setPadding(p / 2, p / 2, p / 2, p / 2);
+            if (skin != null) actionBar.setBackground(skin.header(this));
             root.addView(actionBar, new LinearLayout.LayoutParams(-1, -2));
         }
         bar = bottom ? actionBar : titleRow;
@@ -77,13 +90,8 @@ public abstract class InkActivity extends Activity {
     private void askScreenType() {
         if (isFinishing() || isDestroyed()) return;
         InkPrefs.put(this, InkPrefs.ASKED_SCREEN, true);
-        String guess = Display.detectedEink() ? "e-ink" : "a normal screen";
-        Ui.dialog(this).setTitle("What kind of screen is this?")
-                .setMessage("This app looks different on e-ink (black and white, pages instead of scrolling, no animation) and on a normal screen. "
-                        + "From the device name this looks like " + guess + ", but that can be wrong.\n\nYou can change it later in Settings.")
-                .setPositiveButton("E-ink", (d, w) -> { InkPrefs.put(this, InkPrefs.MODE, "eink"); recreate(); })
-                .setNegativeButton("Normal", (d, w) -> { InkPrefs.put(this, InkPrefs.MODE, "normal"); recreate(); })
-                .setNeutralButton("Guess for me", null)
+        Ui.dialog(this).setTitle("Pick a look (" + (Display.detectedEink() ? "this seems to be e-ink" : "this seems to be a normal screen") + ")")
+                .setItems(Themes.NAMES, (d, i) -> { Themes.apply(this, i); recreate(); })
                 .setCancelable(false)
                 .show();
     }
@@ -185,6 +193,7 @@ public abstract class InkActivity extends Activity {
         lockView = new android.widget.FrameLayout(this);
         lockView.setBackgroundColor(Display.bg(this));
         lockView.setClickable(true);                       // nothing underneath can be touched
+        lockView.setFocusableInTouchMode(true);
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setGravity(android.view.Gravity.CENTER);
@@ -212,6 +221,9 @@ public abstract class InkActivity extends Activity {
         col.addView(exit, le);
         lockView.addView(col, new android.widget.FrameLayout.LayoutParams(-1, -1));
         content.addView(lockView, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        // Take the cursor and the keyboard away from whatever is underneath, or typing would still change it.
+        lockView.requestFocus();
+        ((android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(lockView.getWindowToken(), 0);
         if (bio) lockBiometric(); else lockAskSecret();
     }
 
@@ -252,6 +264,11 @@ public abstract class InkActivity extends Activity {
                 .setNegativeButton("Exit", (d, w) -> { askingSecret = false; finish(); }).show();
     }
 
+    @Override public boolean dispatchKeyEvent(KeyEvent e) {
+        if (lockView != null && e.getKeyCode() != KeyEvent.KEYCODE_BACK) return true;    // a physical keyboard is locked out too
+        return super.dispatchKeyEvent(e);
+    }
+
     /** Volume keys turn pages when the setting is on. Return true if you handled the turn. */
     protected boolean onPage(int dir) { return false; }
 
@@ -272,14 +289,20 @@ public abstract class InkActivity extends Activity {
     /** Called when the screen comes back and the look has changed (mode, theme or text size). Default: rebuild. */
     protected void onLookChanged() { recreate(); }
 
-    @Override protected void onPause() {
-        if (usesAppLock() && lockView == null) AppLock.touch();
-        super.onPause();
+    @Override protected void onStart() {
+        super.onStart();
+        AppLock.entered();
+    }
+
+    @Override protected void onStop() {
+        AppLock.left(isChangingConfigurations());
+        super.onStop();
     }
 
     @Override protected void onResume() {
         super.onResume();
         if (themeStamp != 0 && themeStamp != stamp()) onLookChanged();
         if (usesAppLock() && AppLock.needed(this)) showLock();
+        else AppLock.returned();
     }
 }

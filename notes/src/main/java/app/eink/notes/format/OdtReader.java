@@ -79,7 +79,7 @@ public final class OdtReader {
                     if (q.equals("text:h")) {
                         try { para.heading = Math.max(1, Math.min(3, Integer.parseInt(a.getValue("text:outline-level")))); } catch (Exception e) { para.heading = 1; }
                     } else if (paraStyle != null) {
-                        String n = paraStyle.replace("_20_", " ").toLowerCase();
+                        String n = paraStyle.replace("_20_", " ").toLowerCase(java.util.Locale.ROOT);
                         if (n.startsWith("heading ") && n.length() > 8 && Character.isDigit(n.charAt(8))) para.heading = Math.min(3, n.charAt(8) - '0');
                         else if (n.equals("title")) para.heading = 1;
                     }
@@ -233,7 +233,7 @@ public final class OdtReader {
         }
 
         private static String family(String f) {
-            String s = f.toLowerCase();
+            String s = f.toLowerCase(java.util.Locale.ROOT);
             if (s.contains("courier") || s.contains("mono") || s.contains("consolas")) return "monospace";
             if (!s.contains("sans") && (s.contains("times") || s.contains("serif") || s.contains("georgia") || s.contains("cambria")
                     || s.contains("garamond") || s.contains("palatino"))) return "serif";

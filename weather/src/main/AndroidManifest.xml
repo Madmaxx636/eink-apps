@@ -1,8 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- The only app in the suite that uses the network. It asks open-meteo.com for the forecast of the
-         cities you choose, and nothing else: no location permission, no account, no background updates. -->
+    <!-- Weather asks open-meteo.com for the forecast of the places you choose. Location is optional: it is asked
+         for only if you tap "Use my location", read only while the app is open, and rounded to about a kilometre.
+         No account, no background updates. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-feature android:name="android.hardware.location.gps" android:required="false" />
 
     <application
         android:allowBackup="true"
@@ -15,6 +19,7 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity android:name=".CompareActivity" android:exported="false" android:theme="@style/InkTheme" />
         <activity android:name=".DayActivity" android:exported="false" android:theme="@style/InkTheme" />
         <activity android:name=".SatelliteActivity" android:exported="false" android:theme="@style/InkTheme" />
         <activity android:name=".WeatherSettings" android:exported="false" android:theme="@style/InkTheme" />

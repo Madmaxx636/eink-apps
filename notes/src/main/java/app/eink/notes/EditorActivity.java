@@ -105,6 +105,7 @@ public class EditorActivity extends InkActivity {
         edit.setImeOptions(EditorInfo.IME_FLAG_NO_EXTRACT_UI);
         int p = Display.dp(this, 14);
         edit.setPadding(p, p, p, p);
+        if (Display.isNatural(this)) edit.setRuled(app.eink.core.Skin.of(this).rule);
         edit.setText(Spans.toEditable(doc, listMargin), TextView.BufferType.EDITABLE);
         edit.setSelection(edit.getText().length());
         edit.addTextChangedListener(new TextWatcher() {
@@ -160,6 +161,12 @@ public class EditorActivity extends InkActivity {
         addBarButton("Done", this::finish);
         updateStatus();
         refreshToolbar();
+        // Put the cursor in the text, so typing (on a screen or physical keyboard) goes into the document and
+        // never onto a toolbar button. A new document also brings the on-screen keyboard up.
+        edit.requestFocus();
+        int ime = android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE;
+        if (edit.length() == 0) ime |= android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE;
+        getWindow().setSoftInputMode(ime);
     }
 
     // ---- toolbar ----

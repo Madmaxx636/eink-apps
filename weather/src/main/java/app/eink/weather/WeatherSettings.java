@@ -15,6 +15,13 @@ public class WeatherSettings extends SettingsActivity {
         add(Ui.row(this, "Units", names[idx], () ->
                 Ui.choose(this, "Units", names, sel, i -> { InkPrefs.put(this, "units", ids[i]); recreate(); })));
 
+        String source = InkPrefs.getStr(this, "source", Sources.BEST);
+        final int si = Sources.index(source);
+        final String[] sources = new String[Sources.IDS.length];
+        for (int i = 0; i < sources.length; i++) sources[i] = Sources.NAMES[i] + ". " + Sources.ABOUT[i];
+        add(Ui.row(this, "Forecast source", sources[si], () ->
+                Ui.choose(this, "Forecast source", sources, si, i -> { InkPrefs.put(this, "source", Sources.IDS[i]); recreate(); })));
+
         boolean aq = InkPrefs.getBool(this, "airQuality", true);
         add(Ui.row(this, "Air quality and pollen", (aq ? "On" : "Off") + ". Asks air-quality-api.open-meteo.com for the city's coordinates.", () -> {
             InkPrefs.put(this, "airQuality", !InkPrefs.getBool(this, "airQuality", true));
@@ -27,6 +34,15 @@ public class WeatherSettings extends SettingsActivity {
             InkPrefs.put(this, "cacheKey", "");
             recreate();
         }));
+
+        boolean lookup = InkPrefs.getBool(this, "nameLookup", true);
+        add(Ui.row(this, "Look up the town name online", (lookup ? "On" : "Off") + ". Only used for My location, when the phone cannot name it itself: "
+                + "asks nominatim.openstreetmap.org with the rounded coordinates.", () -> {
+            InkPrefs.put(this, "nameLookup", !InkPrefs.getBool(this, "nameLookup", true));
+            recreate();
+        }));
+
+        add(Ui.row(this, "Data sources", "Forecast and air quality: Open-Meteo.com; MET Norway (api.met.no) or weather.gov when chosen as the source. US warnings: weather.gov. Satellite: NOAA. Town names: your phone or OpenStreetMap.", null));
 
         final int[] mins = {15, 30, 60, 180};
         final String[] minNames = {"15 minutes", "30 minutes", "1 hour", "3 hours"};

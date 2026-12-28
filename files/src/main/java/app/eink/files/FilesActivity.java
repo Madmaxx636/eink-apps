@@ -36,6 +36,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
+import app.eink.core.Biometrics;
 import app.eink.core.Display;
 import app.eink.core.InkActivity;
 import app.eink.core.InkPrefs;
@@ -63,6 +64,8 @@ public class FilesActivity extends InkActivity {
     private List<File> results;           // non-null while showing search results
     private String resultsFor;
     private PagedScroll list;
+    private String listKey;              // which folder or search the list shows, to remember its page
+    private final java.util.Map<String, Integer> pagesSeen = new java.util.HashMap<>();
     private LinearLayout outer, body, tabsRow;
     private TextView upBtn, moreBtn;
     private int tab;
@@ -282,6 +285,8 @@ public class FilesActivity extends InkActivity {
 
     private void refresh() {
         if (locked) { showLock(); return; }      // nothing is drawn while the PIN is waiting
+        if (list != null && listKey != null) pagesSeen.put(listKey, list.getPage());
+        listKey = null;
         buildTabs();
         body.removeAllViews();
         body.setGravity(Gravity.TOP);
@@ -314,6 +319,10 @@ public class FilesActivity extends InkActivity {
             rows.add(fileRow(f));
             rows.add(Ui.divider(this));
         }
+        // Ticking a file, or going back up a folder, returns to the page you were on.
+        listKey = results != null ? "search:" + resultsFor : cur.getAbsolutePath();
+        Integer seen = pagesSeen.get(listKey);
+        if (seen != null) list.setPage(seen);
         list.setRows(rows);
         upBtn.setEnabled(!cur.equals(root) || results != null);
         moreBtn.setText(sel.isEmpty() ? (clip.isEmpty() ? "More" : "More (" + clip.size() + ")") : "Actions");
@@ -395,6 +404,11 @@ public class FilesActivity extends InkActivity {
             r = Ui.row(this, name, sub, () -> tap(f));
             if (f.isDirectory() && r instanceof LinearLayout && ((LinearLayout) r).getChildAt(0) instanceof TextView)
                 ((TextView) ((LinearLayout) r).getChildAt(0)).setTypeface(null, android.graphics.Typeface.BOLD);   // folders are bold
+            if (f.isDirectory() && Display.isNatural(this) && r instanceof LinearLayout && ((LinearLayout) r).getChildAt(0) instanceof TextView) {
+                TextView title = (TextView) ((LinearLayout) r).getChildAt(0);
+                title.setCompoundDrawables(app.eink.core.Skin.folderIcon(this), null, null, null);
+                title.setCompoundDrawablePadding(Display.dp(this, 8));
+            }
         }
         r.setOnLongClickListener(v -> { toggle(f); return true; });
         if (on) invert(r);
@@ -807,9 +821,11 @@ public class FilesActivity extends InkActivity {
         if (busy) { toast("Still working on the last task"); return; }
         busy = true;
         toast(label + "…");
+        app.eink.core.InkActivity.working.incrementAndGet();       // nothing may restart the app until this is done
         new Thread(() -> {
             String err = null;
             try { t.run(); } catch (Exception e) { err = e.getMessage() == null ? e.toString() : e.getMessage(); }
+            finally { app.eink.core.InkActivity.working.decrementAndGet(); }
             final String er = err;
             runOnUiThread(() -> {
                 busy = false;

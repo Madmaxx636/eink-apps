@@ -15,8 +15,8 @@ android {
         applicationId = "app.eink.weather"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 3
+        versionName = "1.1"
     }
 
     signingConfigs {
@@ -40,4 +40,6 @@ android {
 
 dependencies {
     implementation(project(":core"))
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")   // Android's own JSON classes are empty shells in local tests
 }

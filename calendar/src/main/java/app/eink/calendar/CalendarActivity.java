@@ -238,7 +238,8 @@ public class CalendarActivity extends InkActivity {
         v.setGravity(Gravity.CENTER);
         int fg = Display.fg(this), bg = Display.bg(this);
         GradientDrawable g = new GradientDrawable();
-        g.setColor(sel ? fg : bg);
+        boolean natural = Display.isNatural(this);
+        g.setColor(sel ? (natural ? Display.accent(this) : fg) : (natural ? 0 : bg));
         g.setStroke(Display.dp(this, today ? 2 : 0), fg); // today has a frame, the selected day is filled
         g.setCornerRadius(Display.dp(this, Display.isEink(this) ? 0 : 6));
         v.setBackground(g);
@@ -260,6 +261,11 @@ public class CalendarActivity extends InkActivity {
         dots.setIncludeFontPadding(false);
         v.addView(dots, new LinearLayout.LayoutParams(-2, -2));
         v.setClickable(true);
+        v.setOnLongClickListener(x -> {          // hold a day to add an event on it
+            selected = day;
+            addEvent();
+            return true;
+        });
         v.setOnClickListener(x -> {
             selected = day;
             Calendar d = Calendar.getInstance();
@@ -278,6 +284,7 @@ public class CalendarActivity extends InkActivity {
                 DateUtils.FORMAT_SHOW_WEEKDAY | DateUtils.FORMAT_SHOW_DATE | DateUtils.FORMAT_SHOW_YEAR), 16, true);
         int p = Display.dp(this, 12);
         head.setPadding(p, Display.dp(this, 8), p, Display.dp(this, 4));
+        head.setTag(PagedScroll.KEEP_WITH_NEXT);
         rows.add(head);
         List<CalEvents.Event> evs = byDay.get(selected);
         if (evs == null || evs.isEmpty()) rows.add(Ui.row(this, "Nothing planned", "Tap Add to make an event", null));
@@ -311,6 +318,7 @@ public class CalendarActivity extends InkActivity {
                 lastDay = d;
                 TextView h = Ui.text(this, DateUtils.formatDateTime(this, d, DateUtils.FORMAT_SHOW_WEEKDAY | DateUtils.FORMAT_SHOW_DATE | DateUtils.FORMAT_ABBREV_ALL), 15, true);
                 h.setPadding(p, Display.dp(this, 14), p, Display.dp(this, 4));
+                h.setTag(PagedScroll.KEEP_WITH_NEXT);
                 rows.add(h);
                 rows.add(Ui.divider(this));
             }

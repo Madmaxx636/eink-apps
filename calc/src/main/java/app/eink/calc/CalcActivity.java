@@ -87,5 +87,33 @@ public class CalcActivity extends InkActivity {
         return true;
     }
 
+    /** A physical keyboard types into the keypad: digits, operators, brackets, Enter for =, Delete, and Esc for C. */
+    @Override public boolean dispatchKeyEvent(android.view.KeyEvent e) {
+        if (tab == 0 && e.getAction() == android.view.KeyEvent.ACTION_DOWN) {
+            String key = keyFor(e);
+            if (key != null) { calc.type(key); return true; }
+        }
+        return super.dispatchKeyEvent(e);
+    }
+
+    private static String keyFor(android.view.KeyEvent e) {
+        switch (e.getKeyCode()) {
+            case android.view.KeyEvent.KEYCODE_ENTER: case android.view.KeyEvent.KEYCODE_NUMPAD_ENTER: return "=";
+            case android.view.KeyEvent.KEYCODE_DEL: return "⌫";
+            case android.view.KeyEvent.KEYCODE_ESCAPE: case android.view.KeyEvent.KEYCODE_FORWARD_DEL: return "C";
+            default: break;
+        }
+        char c = (char) e.getUnicodeChar();
+        if (c >= '0' && c <= '9' || c == '.' || c == '(' || c == ')' || c == '%' || c == '!' || c == '^' || c == '+') return String.valueOf(c);
+        switch (c) {
+            case ',': return ".";
+            case '-': return "−";
+            case '*': case 'x': return "×";
+            case '/': return "÷";
+            case '=': return "=";
+            default: return null;
+        }
+    }
+
     @Override protected boolean asksScreenType() { return true; }
 }

@@ -75,6 +75,22 @@ final class AlarmsTab extends Tab {
             col.addView(Ui.dimText(a, sub, 14));
             col.setClickable(true);
             col.setOnClickListener(v -> edit(al.id));
+            col.setOnLongClickListener(v -> {
+                Ui.choose(a, time(al), new String[]{"Make a copy", "Delete"}, -1, i -> {
+                    if (i == 0) {
+                        Alarm copy = AlarmStore.get(a, al.id);
+                        copy.id = 0;
+                        copy.enabled = false;          // switch it on once you have changed the time
+                        AlarmStore.save(a, copy);
+                        refresh();
+                    } else Ui.confirm(a, "Delete alarm?", time(al), "Delete", () -> {
+                        Scheduler.cancel(a, al);
+                        AlarmStore.delete(a, al.id);
+                        refresh();
+                    });
+                });
+                return true;
+            });
             r.addView(col, new LinearLayout.LayoutParams(0, -2, 1f));
             final TextView sw = Ui.button(a, al.enabled ? "On" : "Off", null);
             sw.setMinWidth(Display.dp(a, 64));

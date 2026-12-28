@@ -9,7 +9,6 @@ import android.view.Gravity;
 import android.view.View;
 import android.widget.EditText;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -41,12 +40,10 @@ final class MoneyTab extends Tab {
         from = InkPrefs.getStr(a, "moneyFrom", local);
         to = InkPrefs.getStr(a, "moneyTo", local.equals("EUR") ? "USD" : "EUR");
 
-        ScrollView sv = new ScrollView(a);
         LinearLayout col = new LinearLayout(a);
         col.setOrientation(LinearLayout.VERTICAL);
         int p = Display.dp(a, 12);
-        col.setPadding(p, p / 2, p, p);
-        sv.addView(col, new ScrollView.LayoutParams(-1, -2));
+        col.setPadding(p, p / 2, p, 0);
 
         col.addView(Ui.dimText(a, "Amount", 13));
         amount = new EditText(a);
@@ -76,7 +73,9 @@ final class MoneyTab extends Tab {
         pl.topMargin = Display.dp(a, 8);
         col.addView(pick, pl);
 
-        col.addView(Ui.divider(a), top(12));
+        LinearLayout.LayoutParams line = new LinearLayout.LayoutParams(-1, Display.line(a));
+        line.topMargin = Display.dp(a, 12);
+        col.addView(Ui.divider(a), line);
         result = Ui.text(a, "", 32, true);
         result.setGravity(Gravity.END);
         result.setSingleLine(true);
@@ -97,7 +96,7 @@ final class MoneyTab extends Tab {
         draw();
         // Open with nothing saved: fetch once, since the converter cannot work without rates.
         if (rates.isEmpty()) update();
-        return sv;
+        return paged(col, 2);
     }
 
     private LinearLayout.LayoutParams top(int dp) {

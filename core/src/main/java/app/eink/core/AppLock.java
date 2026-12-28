@@ -15,8 +15,10 @@ import javax.crypto.spec.PBEKeySpec;
 public final class AppLock {
     public static final String PIN = "pin", PASSWORD = "password";
 
-    private static long lastActive;
     private static boolean unlocked;
+    private static int showing;           // how many of the app's screens are started
+    private static boolean away;          // no screen of the app has been showing since leftAt
+    private static long leftAt;
 
     private AppLock() {}
 
@@ -28,13 +30,28 @@ public final class AppLock {
     public static int timeout(Context c) { return InkPrefs.getInt(c, "lockTimeout", 30); }
 
     public static boolean needed(Context c) {
-        return enabled(c) && (!unlocked || System.currentTimeMillis() - lastActive > timeout(c) * 1000L);
+        return enabled(c) && (!unlocked || away && System.currentTimeMillis() - leftAt >= timeout(c) * 1000L);
     }
 
-    public static void markUnlocked() { unlocked = true; lastActive = System.currentTimeMillis(); }
+    public static void markUnlocked() { unlocked = true; away = false; }
 
-    /** Call when leaving a locked screen, so moving between the app's own screens does not ask again. */
-    public static void touch() { lastActive = System.currentTimeMillis(); }
+    /** A screen of the app has come into view. */
+    static void entered() { showing++; }
+
+    /**
+     * A screen has gone out of view. Moving between the app's own screens starts the next one before this one stops,
+     * so the app only counts as left when none remain (and not when the screen is merely being rebuilt).
+     */
+    static void left(boolean rebuilding) {
+        showing = Math.max(0, showing - 1);
+        if (showing == 0 && !rebuilding && unlocked && !away) {
+            away = true;
+            leftAt = System.currentTimeMillis();
+        }
+    }
+
+    /** Back within the waiting time: not away any more. */
+    static void returned() { away = false; }
 
     public static boolean biometricOn(Context c) { return InkPrefs.getBool(c, "lockBio", false); }
 

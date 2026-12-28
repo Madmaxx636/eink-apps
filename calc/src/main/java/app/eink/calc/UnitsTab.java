@@ -8,7 +8,6 @@ import android.view.Gravity;
 import android.view.View;
 import android.widget.EditText;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
 
 import java.util.ArrayList;
@@ -18,6 +17,7 @@ import java.util.Locale;
 import app.eink.core.Display;
 import app.eink.core.IconButton;
 import app.eink.core.InkPrefs;
+import app.eink.core.PagedScroll;
 import app.eink.core.Ui;
 
 /** Unit converter: length, mass, volume, area, temperature, speed, time, data and energy. Works offline. */
@@ -26,7 +26,7 @@ final class UnitsTab extends Tab {
     private Units.Unit from, to;
     private EditText amount;
     private TextView kindBtn, fromBtn, toBtn, result;
-    private LinearLayout all;
+    private PagedScroll all;
 
     UnitsTab(CalcActivity a) { super(a); }
 
@@ -35,12 +35,10 @@ final class UnitsTab extends Tab {
         kind = Units.KINDS.get(ki);
         pickUnits(InkPrefs.getInt(a, "unitFrom", 0), InkPrefs.getInt(a, "unitTo", 1));
 
-        ScrollView sv = new ScrollView(a);
         LinearLayout col = new LinearLayout(a);
         col.setOrientation(LinearLayout.VERTICAL);
         int p = Display.dp(a, 12);
-        col.setPadding(p, p / 2, p, p);
-        sv.addView(col, new ScrollView.LayoutParams(-1, -2));
+        col.setPadding(p, p / 2, p, 0);
 
         kindBtn = plain(() -> {
             String[] names = new String[Units.KINDS.size()];
@@ -80,7 +78,9 @@ final class UnitsTab extends Tab {
         pick.addView(toBtn, new LinearLayout.LayoutParams(0, -2, 1f));
         col.addView(pick, top(8));
 
-        col.addView(Ui.divider(a), top(12));
+        LinearLayout.LayoutParams line = new LinearLayout.LayoutParams(-1, Display.line(a));
+        line.topMargin = Display.dp(a, 12);
+        col.addView(Ui.divider(a), line);
         result = Ui.text(a, "", 30, true);
         result.setGravity(Gravity.END);
         result.setSingleLine(true);
@@ -88,12 +88,13 @@ final class UnitsTab extends Tab {
         result.setPadding(0, Display.dp(a, 10), 0, Display.dp(a, 8));
         col.addView(result, new LinearLayout.LayoutParams(-1, -2));
 
-        col.addView(Ui.dimText(a, "The same amount in every unit", 12));
-        all = new LinearLayout(a);
-        all.setOrientation(LinearLayout.VERTICAL);
-        col.addView(all, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout root = new LinearLayout(a);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.addView(col, new LinearLayout.LayoutParams(-1, -2));
+        all = new PagedScroll(a);
+        root.addView(all, new LinearLayout.LayoutParams(-1, 0, 1f));
         draw();
-        return sv;
+        return root;
     }
 
     private LinearLayout.LayoutParams top(int dp) {
@@ -154,15 +155,21 @@ final class UnitsTab extends Tab {
         if (result == null) return;
         double v = amt();
         result.setText(num(Units.convert(kind, from, to, v)) + " " + to.symbol);
-        all.removeAllViews();
+        List<View> rows = new ArrayList<>();
+        TextView heading = Ui.dimText(a, "The same amount in every unit", 12);
+        heading.setPadding(Display.dp(a, 12), Display.dp(a, 4), Display.dp(a, 12), 0);
+        heading.setTag(PagedScroll.KEEP_WITH_NEXT);
+        rows.add(heading);
         for (Units.Unit u : kind.units) {
             LinearLayout r = new LinearLayout(a);
-            r.setPadding(0, Display.dp(a, 3), 0, Display.dp(a, 3));
+            int side = Display.dp(a, 12);
+            r.setPadding(side, Display.dp(a, 3), side, Display.dp(a, 3));
             boolean sel = u == to;
             TextView n = Ui.text(a, u.name, 14, sel);
             r.addView(n, new LinearLayout.LayoutParams(0, -2, 1f));
             r.addView(Ui.text(a, num(Units.convert(kind, from, u, v)) + " " + u.symbol, 14, sel));
-            all.addView(r);
+            rows.add(r);
         }
+        all.setRows(rows);
     }
 }

@@ -1,5 +1,38 @@
 # Changelog
 
+## 1.1
+
+### New
+
+- **Natural theme**: each app can look like the thing it replaces. Ink Pad is a yellow legal pad with ruled lines,
+  Calendar a wall calendar, Calculator a black desk calculator, Clock wood and brass, Weather a newspaper page and
+  Files a manila folder.
+- **One Theme setting**: White, Black, Natural, follow the system, E-ink, or E-ink inverted. It replaces the separate
+  Screen type and Theme settings.
+- **Two downloads of each app**: the `-auto` one updates itself from GitHub; the other never does and has no update
+  code or extra permissions. Either installs over the other and keeps your data.
+- **Weather sources**: choose Open-Meteo, MET Norway, the US National Weather Service, or the ECMWF, GFS, ICON or GEM
+  models, and compare them side by side.
+- **Weather**: "Use my location" shows the weather where you are, next to your saved cities, and follows you while the
+  app is open. Save the current spot as a city, reorder cities, and see when the forecast was last updated.
+- **Ink Pad**: hold a document to pin it, copy it, share its text or delete it.
+- **Calculator**: a physical keyboard types into the keypad. Tip, Money and Units turn pages on e-ink.
+- **Calendar**: hold a day to add an event on it.
+- **Clock**: hold an alarm to copy or delete it.
+- **All apps**: lists and Settings stay on the page you were on after a change.
+
+### Fixed
+
+- **Ink Pad**: bold and other formatting could spread into the text after it when a document was reopened.
+- **Ink Pad**: a new document now opens with the cursor in the text.
+- **App lock**: "Every time you open the app" no longer asks again when you open a document or Settings, and a
+  physical keyboard can no longer type into the screen behind the lock.
+- **Clock**: other apps can no longer set off or switch off your alarms.
+- **Weather**: choosing another city while one was loading did nothing; an older saved forecast showed hours that had
+  passed and called the wrong day "Today"; wind and rain units read "mp/h" and "inch".
+- **Weather**, **Calendar**: a heading no longer ends up alone at the foot of a page.
+- Smaller layout fixes: icons on wide buttons, the hourly table, and the day screen's buttons.
+
 ## 1.0
 
 First public release of all six apps.

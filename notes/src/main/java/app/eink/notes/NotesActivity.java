@@ -96,6 +96,31 @@ public class NotesActivity extends InkActivity {
         startActivity(i);
     }
 
+    private java.util.Set<String> pinned() {
+        return new java.util.HashSet<>(app.eink.core.InkPrefs.sp(this).getStringSet("pinned", new java.util.HashSet<>()));
+    }
+
+    /** Hold a document for these. */
+    private void noteMenu(final NoteStore.Note n) {
+        final java.util.Set<String> pins = pinned();
+        final boolean on = pins.contains(n.id);
+        Ui.choose(this, n.title(), new String[]{on ? "Unpin" : "Pin to the top", "Make a copy", "Share text", "Delete"}, -1, i -> {
+            if (i == 0) {
+                if (on) pins.remove(n.id); else pins.add(n.id);
+                app.eink.core.InkPrefs.sp(this).edit().putStringSet("pinned", pins).apply();
+                refresh();
+            } else if (i == 1) {
+                NoteStore.save(this, NoteStore.newId(), NoteStore.load(this, n.id));
+                refresh();
+            } else if (i == 2) {
+                startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, n.text), "Share text"));
+            } else Ui.confirm(this, "Delete document?", "\"" + n.title() + "\" will be deleted. This cannot be undone.", "Delete", () -> {
+                NoteStore.delete(this, n.id);
+                refresh();
+            });
+        });
+    }
+
     private void refresh() {
         List<View> rows = new ArrayList<>();
         if (!query.isEmpty()) {
@@ -107,17 +132,17 @@ public class NotesActivity extends InkActivity {
             rows.add(Ui.row(this, query.isEmpty() ? "No documents yet" : "Nothing found",
                     query.isEmpty() ? "Tap New to write one, or More to open a Word or OpenDocument file" : null, null));
         }
+        // Pinned documents stay at the top, each group newest first.
+        final java.util.Set<String> pinned = pinned();
+        java.util.Collections.sort(notes, (x, y) -> Boolean.compare(pinned.contains(y.id), pinned.contains(x.id)));
         for (final NoteStore.Note n : notes) {
             String when = DateUtils.formatDateTime(this, n.modified,
                     DateUtils.isToday(n.modified) ? DateUtils.FORMAT_SHOW_TIME : DateUtils.FORMAT_SHOW_DATE | DateUtils.FORMAT_ABBREV_MONTH);
             String prev = n.preview();
             if (prev.length() > 80) prev = prev.substring(0, 80) + "…";
-            View r = Ui.row(this, n.title(), when + (prev.isEmpty() ? "" : "  ·  " + prev), () -> open(n.id));
+            View r = Ui.row(this, (pinned.contains(n.id) ? "★ " : "") + n.title(), when + (prev.isEmpty() ? "" : "  ·  " + prev), () -> open(n.id));
             r.setOnLongClickListener(v -> {
-                Ui.confirm(this, "Delete document?", "\"" + n.title() + "\" will be deleted. This cannot be undone.", "Delete", () -> {
-                    NoteStore.delete(this, n.id);
-                    refresh();
-                });
+                noteMenu(n);
                 return true;
             });
             rows.add(r);

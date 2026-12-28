@@ -12,3 +12,18 @@ extra["keystoreProps"] = Properties().apply {
         ?: File(System.getProperty("user.home"), ".minimal-launcher-keystore/keystore.properties")
     if (file.exists()) file.inputStream().use { load(it) }
 }
+
+// Every app is built twice. "auto" can update itself from the GitHub releases; "manual" has no update code at all and
+// no extra permissions. Both have the same application id and key, so either can be installed over the other.
+subprojects {
+    pluginManager.withPlugin("com.android.application") {
+        extensions.configure<com.android.build.api.dsl.ApplicationExtension> {
+            flavorDimensions += "updates"
+            productFlavors {
+                create("manual") { dimension = "updates" }
+                create("auto") { dimension = "updates" }
+            }
+        }
+        dependencies.add("autoImplementation", project(":updater"))
+    }
+}

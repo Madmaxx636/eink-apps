@@ -42,7 +42,8 @@
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
 
-        <receiver android:name=".AlarmReceiver" android:exported="true">
+        <!-- Not exported, so no other app can set off or switch off an alarm. Android's own boot and clock messages still arrive. -->
+        <receiver android:name=".AlarmReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />

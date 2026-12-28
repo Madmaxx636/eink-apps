@@ -25,6 +25,7 @@ public final class Ui {
         t.setText(s);
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, Display.sp(c, baseSp));
         t.setTextColor(Display.fg(c));
+        if (Display.isNatural(c) && Skin.of(c).deco == Skin.Deco.RULES) t.setTypeface(android.graphics.Typeface.SERIF);   // newsprint
         if (bold) t.setTypeface(t.getTypeface(), android.graphics.Typeface.BOLD);
         return t;
     }
@@ -57,7 +58,7 @@ public final class Ui {
 
     public static View divider(Context c) {
         View v = new View(c);
-        v.setBackgroundColor(Display.isEink(c) ? Display.fg(c) : Display.dim(c));
+        v.setBackgroundColor(Display.isNatural(c) ? Skin.of(c).rule : Display.isEink(c) ? Display.fg(c) : Display.dim(c));
         v.setLayoutParams(new LinearLayout.LayoutParams(-1, Display.line(c)));
         return v;
     }

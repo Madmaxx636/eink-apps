@@ -96,8 +96,8 @@ public final class DocxReader {
                         Matcher m = HEADING.matcher(v);
                         if (m.find()) para.heading = Math.min(3, Integer.parseInt(m.group(1)));
                         else if (v.equalsIgnoreCase("Title")) para.heading = 1;
-                        else if (v.toLowerCase().contains("listbullet")) para.list = Doc.UL;
-                        else if (v.toLowerCase().contains("listnumber")) para.list = Doc.OL;
+                        else if (v.toLowerCase(java.util.Locale.ROOT).contains("listbullet")) para.list = Doc.UL;
+                        else if (v.toLowerCase(java.util.Locale.ROOT).contains("listnumber")) para.list = Doc.OL;
                     }
                     break;
                 }
@@ -143,7 +143,7 @@ public final class DocxReader {
         }
 
         private static String family(String f) {
-            String s = f.toLowerCase();
+            String s = f.toLowerCase(java.util.Locale.ROOT);
             if (s.contains("courier") || s.contains("mono") || s.contains("consolas")) return "monospace";
             if (!s.contains("sans") && (s.contains("times") || s.contains("serif") || s.contains("georgia") || s.contains("cambria")
                     || s.contains("garamond") || s.contains("palatino") || s.contains("book"))) return "serif";

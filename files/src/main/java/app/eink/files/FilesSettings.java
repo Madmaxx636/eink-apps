@@ -8,6 +8,7 @@ import android.widget.Toast;
 
 import java.util.Arrays;
 
+import app.eink.core.Biometrics;
 import app.eink.core.Display;
 import app.eink.core.InkPrefs;
 import app.eink.core.SettingsActivity;

@@ -20,4 +20,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "eink-apps"
-include(":core", ":notes", ":clock", ":calc", ":weather", ":calendar", ":files")
+include(":core", ":updater", ":notes", ":clock", ":calc", ":weather", ":calendar", ":files")

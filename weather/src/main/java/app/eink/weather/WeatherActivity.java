@@ -29,8 +29,12 @@ import app.eink.core.Ui;
 public class WeatherActivity extends InkActivity {
     private PagedScroll page;
     private final List<Api.Place> places = new ArrayList<>();
-    private int idx;
-    private boolean loading;
+    private int idx;                       // HERE for "my location", else an index into places
+    private static final int HERE = -1, REQ_LOCATION = 7;
+    private Api.Place here;                // where the phone was last seen; null until location is used
+    private Locator locator;
+    private String loadingKey;             // the place being fetched, or null
+    private boolean loading, naming;
     private String error;
     private TextView refreshBtn;
     private Forecast fc;
@@ -41,6 +45,7 @@ public class WeatherActivity extends InkActivity {
         setScreen("Weather", page);
         refreshBtn = addBarButton("Refresh", () -> fetch(true));
         addSettingsButton();
+        locator = new Locator(this);
         loadPlaces();
     }
 
@@ -50,10 +55,22 @@ public class WeatherActivity extends InkActivity {
 
     @Override protected void onResume() {
         super.onResume();
-        if (places.isEmpty()) { render(); return; }
+        if (idx == HERE) follow();
+        if (current() == null) { render(); return; }
         long age = System.currentTimeMillis() - InkPrefs.sp(this).getLong("cacheTime", 0);
         boolean stale = age > InkPrefs.getInt(this, "maxAge", 30) * 60000L || !InkPrefs.getStr(this, "cacheKey", "").equals(cacheKey());
         if (stale) fetch(false); else render();
+    }
+
+    @Override protected void onPause() {
+        locator.stop();
+        super.onPause();
+    }
+
+    /** The place on screen: the phone's position or a saved city. Null if there is neither yet. */
+    private Api.Place current() {
+        if (idx == HERE) return here;
+        return idx >= 0 && idx < places.size() ? places.get(idx) : null;
     }
 
     private boolean imperial() {
@@ -65,10 +82,12 @@ public class WeatherActivity extends InkActivity {
         return u.equals("imperial");
     }
 
+    private String source() { return InkPrefs.getStr(this, "source", Sources.BEST); }
+
     private String cacheKey() {
-        if (places.isEmpty()) return "";
-        Api.Place p = places.get(idx);
-        return p.lat + "," + p.lon + "," + imperial() + InkPrefs.getBool(this, "airQuality", true) + InkPrefs.getBool(this, "alerts", true);
+        Api.Place p = current();
+        if (p == null) return "";
+        return p.lat + "," + p.lon + "," + source() + imperial() + InkPrefs.getBool(this, "airQuality", true) + InkPrefs.getBool(this, "alerts", true);
     }
 
     // ---- places ----
@@ -79,14 +98,20 @@ public class WeatherActivity extends InkActivity {
             JSONArray a = new JSONArray(InkPrefs.getStr(this, "places", "[]"));
             for (int i = 0; i < a.length(); i++) places.add(Api.Place.fromJson(a.getJSONObject(i)));
         } catch (JSONException ignored) {}
-        idx = Math.max(0, Math.min(InkPrefs.getInt(this, "placeIdx", 0), places.size() - 1));
+        try {
+            String h = InkPrefs.getStr(this, "here", "");
+            if (!h.isEmpty()) here = Api.Place.fromJson(new org.json.JSONObject(h));
+        } catch (JSONException ignored) {}
+        int saved = InkPrefs.getInt(this, "placeIdx", 0);
+        idx = InkPrefs.getBool(this, "useHere", false) ? HERE : Math.max(0, Math.min(saved, places.size() - 1));
     }
 
     private void savePlaces() {
         JSONArray a = new JSONArray();
         try { for (Api.Place p : places) a.put(p.toJson()); } catch (JSONException ignored) {}
         InkPrefs.put(this, "places", a.toString());
-        InkPrefs.put(this, "placeIdx", idx);
+        if (idx >= 0) InkPrefs.put(this, "placeIdx", idx);
+        InkPrefs.put(this, "useHere", idx == HERE);
     }
 
     private void addCity() {
@@ -117,49 +142,160 @@ public class WeatherActivity extends InkActivity {
     }
 
     private void placeMenu() {
-        List<String> names = new ArrayList<>();
-        for (Api.Place p : places) names.add(p.label());
+        final List<String> names = new ArrayList<>();
+        final List<Runnable> actions = new ArrayList<>();
+        names.add(here == null ? "◎ Use my location" : "◎ My location: " + here.name);
+        actions.add(this::useLocation);
+        for (int i = 0; i < places.size(); i++) {
+            final int at = i;
+            names.add(places.get(i).label());
+            actions.add(() -> select(at));
+        }
         names.add("+ Add a city");
-        if (!places.isEmpty()) names.add("− Remove this city");
-        Ui.choose(this, "City", names.toArray(new String[0]), idx, i -> {
-            if (i < places.size()) { idx = i; savePlaces(); fetch(false); }
-            else if (i == places.size()) addCity();
-            else {
-                places.remove(idx);
-                idx = Math.max(0, idx - 1);
+        actions.add(this::addCity);
+        if (idx == HERE && here != null) {
+            names.add("Save this place as a city");
+            actions.add(() -> {
+                places.add(here);
+                select(places.size() - 1);
+            });
+        }
+        if (idx > 0) {
+            names.add("↑ Move this city up");
+            actions.add(() -> {
+                places.add(idx - 1, places.remove(idx));
+                idx--;
                 savePlaces();
-                if (places.isEmpty()) render(); else fetch(false);
-            }
-        });
+                render();
+            });
+        }
+        if (idx >= 0 && idx < places.size()) {
+            names.add("− Remove this city");
+            actions.add(() -> Ui.confirm(this, "Remove city?", places.get(idx).label(), "Remove", () -> {
+                places.remove(idx);
+                idx = places.isEmpty() ? (here != null ? HERE : 0) : Math.max(0, idx - 1);
+                savePlaces();
+                if (idx == HERE) follow();
+                if (current() == null) render(); else fetch(false);
+            }));
+        }
+        Ui.choose(this, "Place", names.toArray(new String[0]), idx == HERE ? 0 : idx + 1, i -> actions.get(i).run());
+    }
+
+    private void select(int i) {
+        locator.stop();
+        idx = i;
+        error = null;
+        savePlaces();
+        page.setPage(0);
+        render();
+        fetch(false);
+    }
+
+    // ---- the phone's location ----
+
+    private void useLocation() {
+        error = null;
+        if (!Locator.granted(this)) {
+            requestPermissions(new String[]{android.Manifest.permission.ACCESS_FINE_LOCATION,
+                    android.Manifest.permission.ACCESS_COARSE_LOCATION}, REQ_LOCATION);
+            return;
+        }
+        idx = HERE;
+        savePlaces();
+        follow();
+        render();
+        if (here != null) fetch(false);
+    }
+
+    @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(code, permissions, results);
+        if (code != REQ_LOCATION) return;
+        if (Locator.granted(this)) useLocation();
+        else {
+            error = "Location was not allowed. You can allow it in Android Settings, under Apps, Weather, Permissions.";
+            render();
+        }
+    }
+
+    /** While "my location" is on screen: take the last known position, then keep listening. */
+    private void follow() {
+        if (!Locator.granted(this)) {
+            error = "Location is not allowed. Tap the place name to try again.";
+            return;
+        }
+        if (!locator.enabled()) {
+            error = "Location is turned off on this phone.";
+            return;
+        }
+        locator.start(this::moved);
+        android.location.Location last = locator.lastKnown();
+        if (last != null) moved(last);
+    }
+
+    private void moved(android.location.Location l) {
+        if (idx != HERE || naming) return;
+        final double la = Locator.round(l.getLatitude()), lo = Locator.round(l.getLongitude());
+        if (here != null && Math.abs(here.lat - la) < 0.015 && Math.abs(here.lon - lo) < 0.015) return;
+        naming = true;
+        final boolean online = InkPrefs.getBool(this, "nameLookup", true);
+        new Thread(() -> {
+            final Api.Place p = Locator.describe(getApplicationContext(), la, lo, online);
+            runOnUiThread(() -> {
+                naming = false;
+                if (isDestroyed()) return;
+                here = p;
+                try { InkPrefs.put(this, "here", p.toJson().toString()); } catch (JSONException ignored) {}
+                if (idx != HERE) return;
+                error = null;
+                render();
+                fetch(false);
+            });
+        }).start();
     }
 
     // ---- fetching ----
 
     private void fetch(final boolean force) {
-        if (places.isEmpty() || loading) return;
-        if (!force && InkPrefs.getStr(this, "cacheKey", "").equals(cacheKey())
+        final Api.Place p = current();
+        if (p == null) { render(); return; }
+        final String key = cacheKey();
+        if (loading && key.equals(loadingKey)) return;
+        if (!force && InkPrefs.getStr(this, "cacheKey", "").equals(key)
                 && System.currentTimeMillis() - InkPrefs.sp(this).getLong("cacheTime", 0) < 60000) { render(); return; }
         loading = true;
+        loadingKey = key;
         error = null;
         refreshBtn.setText("Loading…");
-        final Api.Place p = places.get(idx);
         final boolean imp = imperial();
-        final String key = cacheKey();
         final boolean wantAq = InkPrefs.getBool(this, "airQuality", true), wantAlerts = InkPrefs.getBool(this, "alerts", true) && p.isUs();
+        final String source = source();
+        render();
         new Thread(() -> {
-            String json = null, aq = null, alerts = null, err = null;
+            String json = null, aq = null, alerts = null, err = null, note = Sources.name(source);
             try { json = Api.forecast(p, imp); } catch (Exception e) { err = e.getMessage() == null ? "No connection" : e.getMessage(); }
+            // Another source is laid over that forecast; if it fails, the forecast still shows and says so.
+            if (json != null && !source.equals(Sources.BEST)) try {
+                json = Sources.overlay(json, Sources.fetch(source, p), imp, System.currentTimeMillis() / 1000);
+                if (source.equals("met")) note += " (after 2½ days: Open-Meteo)";
+            } catch (Exception e) {
+                note = Sources.name(source) + " " + (e.getMessage() != null && e.getMessage().startsWith("only") ? e.getMessage() : "did not answer")
+                        + "; showing " + Sources.NAMES[0];
+            }
             // These two are extras: if they fail the forecast still shows.
             if (json != null && wantAq) try { aq = Api.airQuality(p); } catch (Exception ignored) {}
             if (json != null && wantAlerts) try { alerts = Api.alerts(p); } catch (Exception ignored) {}
-            final String j = json, a = aq, w = alerts, er = err;
+            final String j = json, a = aq, w = alerts, er = err, from = note;
             runOnUiThread(() -> {
                 if (isDestroyed()) return;
+                if (!key.equals(loadingKey)) return;     // another place was picked meanwhile; its own fetch will land
                 loading = false;
+                loadingKey = null;
                 refreshBtn.setText("Refresh");
+                if (!key.equals(cacheKey())) return;
                 if (j != null) {
                     InkPrefs.sp(this).edit().putString("cache", j).putString("cacheAq", a).putString("cacheAlerts", w)
-                            .putString("cacheKey", key).putLong("cacheTime", System.currentTimeMillis()).apply();
+                            .putString("cacheNote", from).putString("cacheKey", key).putLong("cacheTime", System.currentTimeMillis()).apply();
                 } else error = "Could not update: " + er;
                 render();
             });
@@ -187,6 +323,7 @@ public class WeatherActivity extends InkActivity {
         pad(t, 14, 3);
         l.addView(t);
         l.addView(Ui.divider(this));
+        l.setTag(PagedScroll.KEEP_WITH_NEXT);
         return l;
     }
 
@@ -202,25 +339,26 @@ public class WeatherActivity extends InkActivity {
 
     private void render() {
         List<View> rows = new ArrayList<>();
-        if (places.isEmpty()) {
-            rows.add(pad(Ui.row(this, "No city yet", "Tap here to add one. Only the city you pick is sent to the weather service.", this::addCity), 0, 0));
+        final Api.Place place = current();
+        if (place == null) {
+            if (idx == HERE && error == null) rows.add(Ui.row(this, "Finding where you are…", "This can take a minute outdoors, longer inside.", null));
+            rows.add(Ui.row(this, "◎ Use my location", "Read only while Weather is open, and rounded to about a kilometre.", this::useLocation));
+            rows.add(Ui.row(this, "+ Add a city", "Only the place you pick is sent to the weather service.", this::addCity));
+            if (places.size() > 0) rows.add(Ui.row(this, "Saved cities", null, this::placeMenu));
             if (error != null) rows.add(Ui.row(this, error, null, null));
             page.setRows(rows);
             return;
         }
-        Api.Place place = places.get(idx);
 
-        TextView city = text(place.name + "  ▾", 22, true);
+        TextView city = text((idx == HERE ? "◎ " : "") + place.name + "  ▾", 22, true);
         pad(city, 8, 0);
         city.setClickable(true);
         city.setOnClickListener(v -> placeMenu());
         city.setSingleLine(true);
         city.setEllipsize(android.text.TextUtils.TruncateAt.END);
         rows.add(city);
-        TextView where = dim(place.label(), 12);
+        TextView where = dim((idx == HERE ? "Your location · " : "") + place.label() + updatedText(), 12);
         pad(where, 0, 6);
-        where.setSingleLine(true);
-        where.setEllipsize(android.text.TextUtils.TruncateAt.END);
         rows.add(where);
 
         if (error != null) rows.add(Ui.row(this, error, "Showing the last saved forecast", null));
@@ -313,12 +451,26 @@ public class WeatherActivity extends InkActivity {
             }
         }
 
-        long up = InkPrefs.sp(this).getLong("cacheTime", 0);
-        TextView foot = dim("Updated " + DateUtils.formatDateTime(this, up, DateUtils.FORMAT_SHOW_TIME | DateUtils.FORMAT_SHOW_DATE | DateUtils.FORMAT_ABBREV_ALL)
-                + "\nForecast and air quality: Open-Meteo.com" + (place.isUs() ? "   Warnings: weather.gov" : ""), 11);
-        pad(foot, 12, 14);
-        rows.add(foot);
+        rows.add(Ui.divider(this));
+        rows.add(Ui.row(this, "Compare sources", "See what each weather service says, and pick one", this::compare));
+
         page.setRows(rows);
+    }
+
+    private void compare() {
+        try {
+            startActivity(new android.content.Intent(this, CompareActivity.class)
+                    .putExtra("place", current().toJson().toString()).putExtra("imperial", imperial()));
+        } catch (JSONException ignored) {}
+    }
+
+    /** When the forecast on screen was fetched, for the line under the place name. */
+    private String updatedText() {
+        long up = InkPrefs.sp(this).getLong("cacheTime", 0);
+        if (up == 0 || !InkPrefs.getStr(this, "cacheKey", "").equals(cacheKey())) return "";
+        return "\nUpdated " + DateUtils.formatDateTime(this, up,
+                DateUtils.isToday(up) ? DateUtils.FORMAT_SHOW_TIME : DateUtils.FORMAT_SHOW_TIME | DateUtils.FORMAT_SHOW_DATE | DateUtils.FORMAT_ABBREV_ALL)
+                + "  ·  " + InkPrefs.getStr(this, "cacheNote", Sources.name(Sources.BEST));
     }
 
     private View pairRow(String[] a, String[] b) {
@@ -407,7 +559,7 @@ public class WeatherActivity extends InkActivity {
         try {
             Date dt = new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).parse(f.dDate[i]);
             md = new SimpleDateFormat(DateFormat.getBestDateTimePattern(Locale.getDefault(), "Md"), Locale.getDefault()).format(dt);
-            label = i == 0 ? "Today" : new SimpleDateFormat("EEE", Locale.getDefault()).format(dt);
+            label = f.dDate[i].equals(f.today) ? "Today" : new SimpleDateFormat("EEE", Locale.getDefault()).format(dt);
         } catch (ParseException e) { label = f.dDate[i]; }
 
         LinearLayout r = new LinearLayout(this);
@@ -537,14 +689,12 @@ public class WeatherActivity extends InkActivity {
 
     static String uvLevel(double v) { return v < 3 ? "Low" : v < 6 ? "Moderate" : v < 8 ? "High" : v < 11 ? "Very high" : "Extreme"; }
 
-    /** Swipe left for the next city, right for the one before. */
+    /** Swipe left for the next place, right for the one before. "My location" comes before the saved cities. */
     @Override protected boolean onSwipe(int dir) {
-        if (places.size() < 2) return false;
+        int first = here != null && Locator.granted(this) ? HERE : 0;
         int to = idx + dir;
-        if (to < 0 || to >= places.size()) return false;
-        idx = to;
-        savePlaces();
-        fetch(false);
+        if (to < first || to >= places.size()) return false;
+        if (to == HERE) useLocation(); else select(to);
         return true;
     }
 

@@ -19,6 +19,11 @@ final class Paging {
 
     /** Pages that each fit in pageH, in order. A row taller than a page gets a page of its own. */
     static List<Page> plan(int[] h, int pageH, int spacer) {
+        return plan(h, null, pageH, spacer);
+    }
+
+    /** As above; a row marked keep[i] (a section heading) is never left as the last thing on a page. */
+    static List<Page> plan(int[] h, boolean[] keep, int pageH, int spacer) {
         List<Page> pages = new ArrayList<>();
         int n = h.length, i = 0;
         while (i < n && h[i] <= spacer) i++;
@@ -31,6 +36,12 @@ final class Paging {
                     lastReal = j;
                 } else acc += h[j];
                 j++;
+            }
+            if (keep != null && j < n) {
+                // The page is full: carry any heading at its foot over to the next one, unless that empties the page.
+                int back = lastReal;
+                while (back >= from && (h[back] <= spacer || keep[back])) back--;
+                if (back >= from) lastReal = back;
             }
             pages.add(new Page(from, lastReal + 1));
             i = lastReal + 1;
